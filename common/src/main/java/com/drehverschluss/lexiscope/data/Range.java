@@ -16,9 +16,9 @@ public record Range(double min, double max) {
             Codec.DOUBLE.fieldOf("min").forGetter(Range::min),
             Codec.DOUBLE.fieldOf("max").forGetter(Range::max)).apply(instance, Range::new));
 
-    public static final Codec<Range> CODEC = Codec.either(Codec.DOUBLE, ENDS)
-            .xmap(either -> either.map(Range::of, range -> range), range -> range.isFixed() ? Either.left(range.min) : Either.right(range))
-            .validate(Range::check);
+    /** Any two numbers, also below 0 and the larger one first. */
+    static final Codec<Range> ANY_CODEC = Codec.either(Codec.DOUBLE, ENDS).xmap(either -> either.map(Range::of, range -> range), range -> range.isFixed() ? Either.left(range.min) : Either.right(range));
+    public static final Codec<Range> CODEC = ANY_CODEC.validate(Range::check);
 
     public static final StreamCodec<ByteBuf, Range> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, Range::min, ByteBufCodecs.DOUBLE, Range::max, Range::new);

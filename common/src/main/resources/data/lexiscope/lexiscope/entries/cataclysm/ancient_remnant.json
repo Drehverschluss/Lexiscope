@@ -1,0 +1,11 @@
+{
+  "entity": "cataclysm:ancient_remnant",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:cursed_pyramid",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

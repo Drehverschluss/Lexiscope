@@ -1,0 +1,12 @@
+{
+  "entity": "mowziesmobs:sculptor",
+  "dimension": "minecraft:overworld",
+  "attack": "ranged",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "mowziesmobs:monastery",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

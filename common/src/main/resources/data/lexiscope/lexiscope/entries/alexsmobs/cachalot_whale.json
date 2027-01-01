@@ -1,0 +1,13 @@
+{
+  "entity": "alexsmobs:cachalot_whale",
+  "base_attributes": {
+    "max_health": {
+      "min": 160,
+      "max": 230
+    },
+    "attack_damage": {
+      "min": 30,
+      "max": 45
+    }
+  }
+}

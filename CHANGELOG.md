@@ -16,7 +16,7 @@
 - Icons for dimensions that resource packs can change.
 - Counts the progress of every player in the world: kills, deaths, and for bosses victories and the best attempt. Everybody who has hurt a boss gets the victory, also through a companion. Existing worlds start with the statistics of Minecraft.
 - Recognizes a boss by its boss bar in a fight, for the whole world from then on.
-- Notices when another mod makes a mob stronger or weaker when it appears, and adjusts the values after the meeting.
+- Notices when another mod makes a mob stronger or weaker when it appears, and adjusts the values after the meeting. Bonuses Lexiscope already knows are not counted twice.
 - Mobs that fight up close and in another way, like blazes, show both.
 - Drops: the chance and amount of every item, calculated from the loot tables without simulating anything. What only this boss has comes first, with the items that can be made of it. Items show without a number if a condition is not surely understood.
 - Data packs can add lines like "Upgrade crystal" with the chance for a whole group of items, give loot tables to several bosses at once, and name drops that are in no table. The nether star and the dragon egg are built in.
@@ -33,4 +33,11 @@
 - Rules in data packs for loot that a script or mod gives to all hostile mobs, with chances for different sources and places.
 - Optional: players unlock strength and drops of normal mobs by kills, everybody alone. Off by default, in the new server config or with `/lexiscope unlocking`. The steps can be changed with data packs, and the server never sends what is still hidden.
 - Tags that move a mob into another group: `lexiscope:hostile`, `lexiscope:animals`, `lexiscope:water`.
+- Dynamic Difficulty: the level of every mob and boss in the list and on its page, and what it adds to health, armor and damage. Bosses are sorted by tier and then by level.
+- Dungeon Difficulty: the bonus of dungeons and dimensions, and the one for more players. Also works with Dungeon Difficulty Addition.
+- Apotheosis: the bonus of your own World Tier. Two players with different World Tiers see different values. Elites and invaders show what all of them have at least.
+- Hover texts on health, armor and attack show where the value comes from, one line for each mod. The line "Here" also names the level, the dungeon and the World Tier.
+- Files for 40 bosses and minibosses of L_Ender's Cataclysm, Mowzie's Mobs, Bosses of Mass Destruction, Alex's Mobs, Remnant Bosses, Loot & Explore, Deeper and Darker, and Friends & Foes: where they are, how to summon or wake them, and how to fight them.
+- `hits` and `by_difficulty` in the files for mobs whose hits are not simply their attack damage or whose values depend on the difficulty, and `boss_health` in the rules for packs that give bosses more health in groups.
+- Bosses stand clearly larger on the pedestal than all other mobs.
 - `/lexiscope list [bosses|mobs]`, `/lexiscope info <mob>`, `/lexiscope progress reset <player> [mob]` and `/lexiscope progress set <player> <mob> <kills>` for operators.

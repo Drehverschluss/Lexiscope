@@ -1,0 +1,15 @@
+{
+  "entity": "loot_n_explore:frost_monarch",
+  "dimension": "minecraft:overworld",
+  "attack": [
+    "melee",
+    "magic"
+  ],
+  "locations": [
+    {
+      "type": "structure",
+      "id": "loot_n_explore:frozen_depths/monarchs_temple",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

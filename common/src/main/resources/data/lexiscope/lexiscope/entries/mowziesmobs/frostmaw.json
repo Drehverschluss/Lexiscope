@@ -1,0 +1,11 @@
+{
+  "entity": "mowziesmobs:frostmaw",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "mowziesmobs:frostmaw_spawn",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

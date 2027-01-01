@@ -1,0 +1,11 @@
+{
+  "entity": "cataclysm:netherite_monstrosity",
+  "dimension": "minecraft:the_nether",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:soul_black_smith",
+      "dimension": "minecraft:the_nether"
+    }
+  ]
+}

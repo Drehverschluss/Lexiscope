@@ -115,8 +115,22 @@ public final class RuleFiles extends SimplePreparableReloadListener<RuleFiles.Lo
         }
     }
 
+    /**
+     * More health for bosses when several players are on the server, given by a script of the pack. Lexiscope only calculates with it.
+     *
+     * @param perPlayer for every player after the first one, as a share of the health the boss has with all other bonuses. 0.05 is 5 percent
+     * @param mostPlayers players beyond this number change nothing
+     * @param modifier the id of the attribute modifier the script uses, so that Lexiscope recognizes it on a real boss
+     */
+    public record BossHealth(double perPlayer, int mostPlayers, Optional<ResourceLocation> modifier) {
+        static final Codec<BossHealth> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.doubleRange(0, 100).fieldOf("per_player").forGetter(BossHealth::perPlayer),
+                Codec.intRange(2, 10000).fieldOf("most_players").forGetter(BossHealth::mostPlayers),
+                ResourceLocation.CODEC.optionalFieldOf("modifier").forGetter(BossHealth::modifier)).apply(instance, BossHealth::new));
+    }
+
     /** @param worldTierFactor for the World Tiers 0, 1, 2 and so on, the last one also counts for higher ones */
-    public record Rules(List<Double> worldTierFactor, List<Rule> rows) {
+    public record Rules(List<Double> worldTierFactor, Optional<BossHealth> bossHealth, List<Rule> rows) {
         public double factor(int worldTier) {
             return worldTierFactor.isEmpty() ? 1 : worldTierFactor.get(Math.clamp(worldTier, 0, worldTierFactor.size() - 1));
         }
@@ -125,11 +139,24 @@ public final class RuleFiles extends SimplePreparableReloadListener<RuleFiles.Lo
     public record Loaded(List<DropFiles.Named<Rules>> files, List<DropFiles.Broken> broken) {}
 
     /** The whole file, with rows that are still raw. */
-    private record Raw(List<Double> factor, List<Dynamic<?>> rows, List<Dynamic<?>> dungeon) {
+    private record Raw(List<Double> factor, Optional<BossHealth> bossHealth, List<Dynamic<?>> rows, List<Dynamic<?>> dungeon) {
         static final Codec<Raw> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.DOUBLE.listOf().optionalFieldOf("world_tier_factor", List.of()).forGetter(Raw::factor),
+                BossHealth.CODEC.optionalFieldOf("boss_health").forGetter(Raw::bossHealth),
                 Codec.PASSTHROUGH.listOf().optionalFieldOf("rows", List.of()).forGetter(Raw::rows),
                 Codec.PASSTHROUGH.listOf().optionalFieldOf(DUNGEON, List.of()).forGetter(Raw::dungeon)).apply(instance, Raw::new));
+    }
+
+    /** The one of the last file that has one. */
+    public static Optional<BossHealth> bossHealth() {
+        return current.files.stream().flatMap(file -> file.content().bossHealth.stream()).reduce((before, later) -> later);
+    }
+
+    /** For tests: these rules count until it is closed. */
+    public static AutoCloseable during(Loaded rules) {
+        Loaded before = current;
+        current = rules;
+        return () -> current = before;
     }
 
     public static Loaded current() {
@@ -157,7 +184,7 @@ public final class RuleFiles extends SimplePreparableReloadListener<RuleFiles.Lo
                 Rule whole = rule.with(chance, rule.places.isEmpty() && rule.id.equals(DUNGEON) ? dungeon : rule.places, "lexiscope.row." + file.file().getNamespace() + "." + rule.id);
                 whole.problem().ifPresentOrElse(problem -> broken.add(new DropFiles.Broken(file.file(), "row \"" + rule.id + "\" " + problem)), () -> good.add(whole));
             }
-            files.add(new DropFiles.Named<>(file.file(), new Rules(file.content().factor, List.copyOf(good))));
+            files.add(new DropFiles.Named<>(file.file(), new Rules(file.content().factor, file.content().bossHealth, List.copyOf(good))));
         });
         return new Loaded(List.copyOf(files), List.copyOf(broken));
     }

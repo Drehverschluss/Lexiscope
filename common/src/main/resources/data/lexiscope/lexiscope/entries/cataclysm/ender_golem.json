@@ -1,0 +1,11 @@
+{
+  "entity": "cataclysm:ender_golem",
+  "dimension": "minecraft:the_end",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:ruined_citadel",
+      "dimension": "minecraft:the_end"
+    }
+  ]
+}

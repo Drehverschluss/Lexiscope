@@ -1,0 +1,16 @@
+{
+  "entity": "deeperdarker:stalker",
+  "dimension": "deeperdarker:otherside",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "deeperdarker:ancient_temple",
+      "dimension": "deeperdarker:otherside"
+    },
+    {
+      "type": "structure",
+      "id": "minecraft:ancient_city",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

@@ -10,10 +10,12 @@ import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.EntryFiles;
 import com.drehverschluss.lexiscope.data.MobEntry;
 import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.data.RuleFiles;
 import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.KillCounts;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.network.MobRequest;
+import com.drehverschluss.lexiscope.places.Spot;
 import com.drehverschluss.lexiscope.server.CodexServer;
 import com.drehverschluss.lexiscope.server.RequestLimit;
 import com.drehverschluss.lexiscope.strength.Strength;
@@ -40,9 +42,9 @@ import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
@@ -90,6 +92,7 @@ public final class TestList {
         add("strength_ranges_and_no_attack", TestList::ranges);
         add("strength_source", TestList::source);
         add("strength_source_with_an_error", TestList::brokenSource);
+        add("strength_more_health_for_bosses_in_groups", TestList::bossHealth);
         add("strength_difficulty", TestList::difficulty);
         add("strength_nothing_enters_the_world", RealMobs::nothingLeftBehind);
         add("strength_like_real_mobs", RealMobs::compare);
@@ -104,6 +107,7 @@ public final class TestList {
         DropTests.register();
         MobTests.register();
         EquipmentTests.register();
+        CompatTests.register();
         return TESTS;
     }
 
@@ -143,11 +147,14 @@ public final class TestList {
                   "locations": [{ "type": "structure", "id": "minecraft:fortress", "dimension": "minecraft:the_nether" }, { "type": "summoned" }, { "type": "natural" }, { "type": "biome", "id": "minecraft:plains" }],
                   "more_locations": [{ "type": "structure", "id": "minecraft:stronghold" }],
                   "base_attributes": { "max_health": 450, "minecraft:generic.armor": 2, "attack_damage": { "min": 12, "max": 14 }, "some_mod:power": 3 },
+                  "by_difficulty": { "hard": { "max_health": 1.5 } }, "hits": [{ "whole": true }, { "attack_damage": 4, "times": { "min": 0.5, "max": 1.5 }, "plus": { "min": 0, "max": -1 } }],
                   "loot_tables": ["minecraft:chests/simple_dungeon"],
                   "extra_drops": [{ "item": "minecraft:nether_star", "chance": 0.5, "count": 2, "note": "note", "equipment": "sometimes" }, { "item": "minecraft:dragon_egg" }],
                   "quests": ["44CE8B132B901F07"], "model": { "scale": 1.5, "offset": [1, -2], "rotation": 90 }, "accepted": ["no_treasure_pool"]
                 }""").get(id("minecraft:blaze")).entry();
         equal(entry.tier().orElse(0), 6, "tier");
+        equal(entry.byDifficulty(), Map.of(Difficulty.HARD, Map.of(id("minecraft:generic.max_health"), 1.5)), "by difficulty");
+        equal(entry.hits().orElseThrow(), List.of(new MobEntry.Hit(Optional.empty(), Range.of(1), Range.of(0), true), new MobEntry.Hit(Optional.of(4.0), new Range(0.5, 1.5), new Range(0, -1), false)), "hits");
         equal(entry.locations().orElseThrow().size(), 4, "locations");
         equal(entry.morePlaces(), List.of(new MobEntry.Place(MobEntry.Place.Kind.STRUCTURE, Optional.of(id("minecraft:stronghold")), Optional.of(id("minecraft:the_nether")))), "more locations, in the dimension of the entry");
         equal(entry.baseAttributes().get(id("minecraft:generic.max_health")), Range.of(450), "short attribute name");
@@ -181,6 +188,9 @@ public final class TestList {
         equal(merged.files(), List.of(id("file_0"), id("file_1")), "both files are named");
         equal(merged.entry().tier().orElse(0), 4, "later tier");
         equal(merged.entry().attack().orElseThrow(), List.of(AttackKind.MAGIC), "attack stays");
+        MobEntry hits = read("{\"entity\": \"minecraft:cow\", \"hits\": [{\"plus\": 2}]}", "{\"entity\": \"minecraft:cow\", \"tier\": 1}").get(id("minecraft:cow")).entry();
+        that(hits.hits().isPresent(), "hits stay");
+        that(read("{\"entity\": \"minecraft:cow\", \"hits\": [{\"plus\": 2}]}", "{\"entity\": \"minecraft:cow\", \"base_attributes\": {\"attack_damage\": 5}}").get(id("minecraft:cow")).entry().hits().isEmpty(), "a later number for the attack damage means just this number");
         equal(merged.entry().baseAttributes(), Map.of(id("minecraft:generic.armor"), Range.of(1), id("minecraft:generic.max_health"), Range.of(50)), "attributes one by one");
         that(merged.entry().location().isEmpty() && merged.entry().locations().isPresent(), "later place replaces the old one");
         // The file of Lexiscope itself comes first, the one of another mod or data pack adds to it.
@@ -198,7 +208,7 @@ public final class TestList {
         equal(entry.tier().orElse(0), 4, "tier");
         equal(entry.location().orElseThrow().type(), MobEntry.Place.Kind.SUMMONED, "location");
         equal(entry.baseAttributes().get(id("minecraft:generic.max_health")), Range.of(800), "health");
-        equal(read(ossukage).size(), 0, "file for a missing mod is skipped");
+        equal(read(ossukage.replace("remnants:", "not_there:")).size(), 0, "file for a missing mod is skipped");
         String folder = System.getProperty("lexiscope.files");
         if (folder == null) return;
         try (Stream<Path> files = Files.walk(Path.of(folder))) {
@@ -289,21 +299,26 @@ public final class TestList {
         }
 
         @Override
-        public Optional<Range> levels(EntityType<?> type, ServerLevel level, BlockPos place) {
+        public Optional<Range> levels(Mob mob, Spot spot, @Nullable ServerPlayer player) {
             return Optional.of(new Range(10, 20));
         }
 
         @Override
-        public void apply(Mob mob, int mobLevel, ServerLevel level, BlockPos place, @Nullable ServerPlayer player) {
-            that(mob.blockPosition().equals(place), "the mob is at the place");
+        public List<Bonus> bonuses(Mob mob, Situation now) {
+            that(mob.blockPosition().equals(now.spot().place()), "the mob is at the place");
+            return List.of(new Bonus("level", Component.literal("Level 10-20"), Component.literal("Level"), false, one -> more(one, "level", now.level() * 0.1)),
+                    new Bonus("nothing", Component.literal("Nothing"), Component.literal("Nothing"), false, one -> {}));
+        }
+
+        private static void more(Mob mob, String name, double share) {
             for (var attribute : List.of(Attributes.MAX_HEALTH, Attributes.ATTACK_DAMAGE)) {
-                if (mob.getAttribute(attribute) != null) mob.getAttribute(attribute).addTransientModifier(new AttributeModifier(id("level"), mobLevel * 0.1, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+                if (mob.getAttributes().hasAttribute(attribute)) mob.getAttribute(attribute).addOrUpdateTransientModifier(new AttributeModifier(id(name), share, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
             }
         }
 
         @Override
-        public Optional<PerPlayer> perExtraPlayer(EntityType<?> type) {
-            return Optional.of(new PerPlayer(5, 0.03, 5));
+        public Optional<Crowd> crowd(Mob mob, Situation now) {
+            return Optional.of(new Crowd(1, 5, one -> more(one, "players", 0.25)));
         }
     }
 
@@ -316,18 +331,52 @@ public final class TestList {
             equal(zombie.health(), new Range(40, 60), "20 health at level 10 and 20");
             equal(zombie.attack().orElseThrow(), new Range(6, 24), "3 at level 10 to 8 at level 20");
             equal(zombie.sources(), List.of("Test Levels"), "sources");
-            equal(zombie.perPlayer().orElseThrow(), new StrengthSource.PerPlayer(5, 0.03, 5), "per player");
+            equal(zombie.parts().stream().map(part -> part.name().getString() + " " + part.health() + " " + part.attack()).toList(), List.of("Base 20 3 - 8", "Level 10-20 20 - 40 3 - 16"), "where the values come from, without what adds nothing");
+            equal(zombie.perPlayer().orElseThrow(), new Strength.PerPlayer(1, Range.of(5), 2 / 24.0, 5), "a quarter of the own values");
+            Strength golem = strength(helper, "minecraft:iron_golem");
+            equal(golem.attack().orElseThrow(), new Range(15, 66.5), "half of 30 to one and a half of 45 minus 1");
+            equal(strength(helper, "minecraft:slime").attack().orElseThrow(), new Range(0, 12), "small slimes never hurt");
+            equal(strength(helper, "minecraft:magma_cube").attack().orElseThrow(), new Range(4, 14), "the 2 on top are fixed in the code");
+            equal(strength(helper, "minecraft:ender_dragon").attack().orElseThrow(), new Range(5, 10), "no bonus on damage that is fixed in the code");
+            equal(strength(helper, "minecraft:ender_dragon").health(), new Range(400, 600), "but on its health");
+            equal(strength(helper, "minecraft:pufferfish").attack().orElseThrow(), new Range(2, 3), "the spikes too");
         } finally {
             StrengthSources.remove(levels);
         }
         equal(strength(helper, "minecraft:zombie").health(), Range.of(20), "without the source");
     }
 
+    /** Bosses get 50 percent more for every further one of up to 3 players. */
+    private static void bossHealth(GameTestHelper helper) {
+        RuleFiles.Loaded rules = RuleFiles.read(Map.of(id("rules"), "{\"boss_health\": {\"per_player\": 0.5, \"most_players\": 3, \"modifier\": \"my_pack:group\"}}"), List.of());
+        equal(rules.broken(), List.of(), "the file");
+        RuleFiles.BossHealth rule = rules.files().getFirst().content().bossHealth().orElseThrow();
+        equal(rule, new RuleFiles.BossHealth(0.5, 3, Optional.of(id("my_pack:group"))), "the rule");
+        equal(RuleFiles.read(Map.of(id("rules"), "{\"boss_health\": {\"per_player\": 0.5}}"), List.of()).broken().size(), 1, "without the number of players");
+        equal(RuleFiles.bossHealth(), Optional.empty(), "nothing without a file");
+        List<Bot> bots = new ArrayList<>();
+        try (AutoCloseable before = RuleFiles.during(rules)) {
+            List<Double> healths = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                bots.add(new Bot(helper.getLevel(), "LexiGroup" + i, helper.absolutePos(BlockPos.ZERO).getCenter()));
+                healths.add(strength(helper, "minecraft:warden").health().max());
+            }
+            equal(healths, List.of(500.0, 750.0, 1000.0, 1000.0), "a warden with one to four players");
+            equal(strength(helper, "minecraft:warden").perPlayer().orElseThrow(), new Strength.PerPlayer(4, Range.of(0), 0, 3), "full");
+            equal(strength(helper, "minecraft:zombie").health(), Range.of(20), "only bosses");
+            that(StrengthSources.isKnown(id("my_pack:group")), "recognized on a real boss, so it is not learned");
+        } catch (Exception e) {
+            throw e instanceof RuntimeException own ? own : new IllegalStateException(e);
+        } finally {
+            bots.forEach(Bot::close);
+        }
+    }
+
     private static void brokenSource(GameTestHelper helper) {
         int[] calls = new int[1];
         StrengthSource broken = new Levels() {
             @Override
-            public void apply(Mob mob, int mobLevel, ServerLevel level, BlockPos place, @Nullable ServerPlayer player) {
+            public List<Bonus> bonuses(Mob mob, Situation now) {
                 calls[0]++;
                 throw new NoSuchMethodError("thrown on purpose by the test");
             }

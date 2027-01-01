@@ -1,0 +1,11 @@
+{
+  "entity": "cataclysm:clawdian",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:acropolis",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "entity": "cataclysm:the_leviathan",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:sunken_city",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

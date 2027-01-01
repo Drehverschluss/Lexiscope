@@ -3,10 +3,12 @@ package com.drehverschluss.lexiscope.learn;
 import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.data.MobEntry.Place;
 import com.drehverschluss.lexiscope.strength.Strength;
+import com.drehverschluss.lexiscope.strength.StrengthSources;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -23,6 +25,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -57,10 +60,10 @@ public final class Encounters {
         return seen.add(mob.getUUID());
     }
 
-    /** @param calculated what Lexiscope would show for the place of this mob, without anything learned */
+    /** @param calculated from {@link com.drehverschluss.lexiscope.strength.StrengthCalculator#plain}: without anything learned, and without what can be recognized on the mob */
     public void compare(CodexMob entry, Mob mob, Strength calculated) {
         // Damage that a file gives is often not the attribute of the mob (hits that are rolled, damage fixed in the code), so there is nothing to compare.
-        boolean attackInFile = entry.files().map(files -> files.entry().baseAttributes().containsKey(ATTACK)).orElse(false);
+        boolean attackInFile = entry.files().map(files -> files.entry().baseAttributes().containsKey(ATTACK) || files.entry().hits().isPresent()).orElse(false);
         boolean armed = !entry.isBoss() && !mob.getMainHandItem().isEmpty(); // maybe with the sword of a player
         Adjustment now = new Adjustment(change(mob, Attributes.MAX_HEALTH, calculated.health()), change(mob, Attributes.ARMOR, calculated.armor()),
                 change(mob, Attributes.ARMOR_TOUGHNESS, calculated.toughness()),
@@ -87,7 +90,7 @@ public final class Encounters {
         return real.isEmpty() ? Adjustment.Change.NONE : Adjustment.Change.between(calculated, real.getAsDouble(), 0.5);
     }
 
-    /** The value without potion effects, enchantments and worn armor. Only the weapon itself stays, the mob is made to hold it. */
+    /** The value without potion effects, enchantments, worn armor and all known bonuses. Only the weapon itself stays, the mob is made to hold it. */
     static OptionalDouble usual(Mob mob, Holder<Attribute> attribute) {
         AttributeInstance real = mob.getAttribute(attribute);
         if (real == null) return OptionalDouble.empty();
@@ -100,6 +103,7 @@ public final class Encounters {
             if (slot == EquipmentSlot.MAINHAND) EnchantmentHelper.forEachModifier(item, slot, (of, modifier) -> remove(copy, of, modifier.id()));
             else item.forEachModifier(slot, (of, modifier) -> remove(copy, of, modifier.id()));
         }
+        for (AttributeModifier modifier : List.copyOf(copy.getModifiers())) if (StrengthSources.isKnown(modifier.id())) copy.removeModifier(modifier.id());
         return OptionalDouble.of(copy.getValue());
     }
 

@@ -3,10 +3,14 @@ package com.drehverschluss.lexiscope.network;
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.codex.Steps;
 import com.drehverschluss.lexiscope.data.MobEntry.Place;
+import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.places.Here;
 import com.drehverschluss.lexiscope.places.PlaceIndex;
 import com.drehverschluss.lexiscope.places.PlaceOrigin;
 import com.drehverschluss.lexiscope.progress.MobProgress;
 import com.drehverschluss.lexiscope.strength.Strength;
+import com.drehverschluss.lexiscope.strength.StrengthSource;
+import io.netty.buffer.ByteBuf;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.network.FriendlyByteBuf;
@@ -20,13 +24,31 @@ import net.minecraft.resources.ResourceLocation;
  * Server to client, the answer to a {@link MobRequest}.
  *
  * @param strength for a normal mob at the place of the player, empty if the mob can't be read
+ * @param here only if the strength depends on it
+ * @param extras for an entry that stands for several mobs: what all of them have more than a normal mob
  * @param progress of the player who asks
  * @param open how many parts this player has unlocked, see {@link Steps}. The strength is missing if it is none
  */
-public record MobDetails(int mob, Optional<Strength> strength, Places places, MobProgress.View progress, int open) implements CustomPacketPayload {
+public record MobDetails(int mob, Optional<Strength> strength, Optional<Here.View> here, List<StrengthSource.Extra> extras, Places places, MobProgress.View progress, int open) implements CustomPacketPayload {
     public static final Type<MobDetails> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "details"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, MobDetails> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, MobDetails::mob,
-            ByteBufCodecs.optional(Strength.STREAM_CODEC), MobDetails::strength, Places.STREAM_CODEC, MobDetails::places, MobProgress.View.STREAM_CODEC, MobDetails::progress, ByteBufCodecs.VAR_INT, MobDetails::open, MobDetails::new);
+    private static final StreamCodec<ByteBuf, StrengthSource.Extra> EXTRA = StreamCodec.composite(ByteBufCodecs.STRING_UTF8, StrengthSource.Extra::stat, ByteBufCodecs.BOOL, StrengthSource.Extra::isShare,
+            Range.STREAM_CODEC, StrengthSource.Extra::amount, StrengthSource.Extra::new);
+    public static final StreamCodec<RegistryFriendlyByteBuf, MobDetails> STREAM_CODEC = StreamCodec.ofMember(MobDetails::write, MobDetails::read);
+
+    private void write(RegistryFriendlyByteBuf to) {
+        to.writeVarInt(mob);
+        to.writeOptional(strength, (out, one) -> Strength.STREAM_CODEC.encode(to, one));
+        to.writeOptional(here, (out, one) -> Here.View.STREAM_CODEC.encode(to, one));
+        to.writeCollection(extras, EXTRA);
+        Places.STREAM_CODEC.encode(to, places);
+        MobProgress.View.STREAM_CODEC.encode(to, progress);
+        to.writeVarInt(open);
+    }
+
+    private static MobDetails read(RegistryFriendlyByteBuf from) {
+        return new MobDetails(from.readVarInt(), from.readOptional(in -> Strength.STREAM_CODEC.decode(from)), from.readOptional(in -> Here.View.STREAM_CODEC.decode(from)), from.readList(EXTRA),
+                Places.STREAM_CODEC.decode(from), MobProgress.View.STREAM_CODEC.decode(from), from.readVarInt());
+    }
 
     /**
      * @param origin empty if nobody knows a place

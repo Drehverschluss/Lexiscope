@@ -1,0 +1,13 @@
+{
+  "entity": "alexsmobs:elephant",
+  "base_attributes": {
+    "max_health": {
+      "min": 85,
+      "max": 110
+    },
+    "attack_damage": {
+      "min": 10,
+      "max": 15
+    }
+  }
+}

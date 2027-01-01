@@ -1,0 +1,11 @@
+{
+  "entity": "friendsandfoes:wildfire",
+  "dimension": "minecraft:the_nether",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "friendsandfoes:citadel",
+      "dimension": "minecraft:the_nether"
+    }
+  ]
+}

@@ -1,5 +1,10 @@
 {
   "entity": "minecraft:bee",
+  "hits": [
+    {
+      "whole": true
+    }
+  ],
   "locations": [
     {
       "type": "biome",

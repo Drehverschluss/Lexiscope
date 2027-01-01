@@ -1,3 +1,8 @@
 {
-  "values": []
+  "values": [
+    {
+      "id": "remnants:burial_guardian",
+      "required": false
+    }
+  ]
 }

@@ -11,6 +11,7 @@ import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.network.CodexList.Line;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.strength.Strength;
+import com.drehverschluss.lexiscope.strength.StrengthSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -46,7 +47,7 @@ final class InfoPage {
     int draw(Line entry, Optional<MobDetails> details, int y, boolean isLate) {
         this.entry = entry;
         if (details.isPresent()) {
-            y = (details.get().open() < Steps.STRENGTH ? hidden(y) : strength(details.get().strength(), y)) + canvas.size(12);
+            y = (details.get().open() < Steps.STRENGTH ? hidden(y) : strength(details.get(), y)) + canvas.size(12);
             y = location(details.get().places(), y) + canvas.size(12);
         } else if (isLate) y = canvas.paragraph(ScreenTexts.text("waiting"), body.x(), y, body.width(), canvas.text, StyleColor.PAGE_NOTE) + canvas.size(12);
         Optional<String> fight = entry.special().isPresent() ? Optional.empty() : ScreenTexts.fight(entry.type());
@@ -85,27 +86,45 @@ final class InfoPage {
         return y + canvas.lineHeight(canvas.text);
     }
 
-    private int strength(Optional<Strength> known, int y) {
+    private int strength(MobDetails details, int y) {
+        Optional<Strength> known = details.strength();
         y = head("strength", y);
-        if (entry.special().isPresent()) return note(ScreenTexts.text("strength.special"), List.of(), y);
+        if (entry.special().isPresent()) return special(details.extras(), y);
         if (known.isEmpty()) return note(ScreenTexts.text(entry, "no_values"), List.of(), y);
         Strength strength = known.get();
         List<Value> values = new ArrayList<>();
         strength.level().ifPresent(level -> values.add(new Value(ScreenTexts.text("level"), ScreenTexts.range(level, locale), List.of())));
-        values.add(new Value(ScreenTexts.text("health"), ScreenTexts.range(strength.health(), locale), List.of()));
-        values.add(new Value(ScreenTexts.text("armor"), ScreenTexts.range(strength.armor(), locale),
-                strength.toughness().max() > 0 ? List.of(Component.translatable("lexiscope.screen.armor.hover", ScreenTexts.range(strength.toughness(), locale))) : List.of()));
+        values.add(new Value(ScreenTexts.text("health"), ScreenTexts.health(strength.health(), locale), ScreenTexts.parts(strength.parts(), Strength.Part::health, part -> ScreenTexts.health(part, locale))));
+        List<Component> armor = new ArrayList<>(ScreenTexts.parts(strength.parts(), Strength.Part::armor, part -> ScreenTexts.range(part, locale)));
+        if (strength.toughness().max() > 0) {
+            armor.add(Component.translatable("lexiscope.screen.armor.hover", ScreenTexts.range(strength.toughness(), locale)));
+            ScreenTexts.parts(strength.parts(), Strength.Part::toughness, part -> ScreenTexts.range(part, locale)).forEach(line -> armor.add(Component.literal("  ").append(line)));
+        }
+        armor.addAll(notes(strength, "armor"));
+        values.add(new Value(ScreenTexts.text("armor"), ScreenTexts.range(strength.armor(), locale), armor));
         values.add(attack(strength));
         String kinds = ScreenTexts.attacks(strength.attackKinds()), name = ScreenTexts.text("combat");
         y = grid(values, canvas.width(name, canvas.text), y);
         // Does not depend on the columns above, it can be long.
         canvas.text(name, body.x(), y, canvas.text, StyleColor.PAGE_NOTE);
         y = canvas.paragraph(kinds, body.x() + valueX, y, body.width() - valueX, canvas.text, StyleColor.PAGE_TEXT) + canvas.size(3);
-        if (strength.perPlayer().isPresent()) {
-            var more = strength.perPlayer().get();
-            y = note(ScreenTexts.text("per_player", ScreenTexts.number(more.health(), locale), ScreenTexts.number(more.attack() * 100, locale), more.mostPlayers()), List.of(), y);
-        }
+        if (details.here().isPresent()) y = note(ScreenTexts.here(details.here().get(), locale), List.of(Component.translatable("lexiscope.screen.here.hover")), y + canvas.size(4));
+        if (strength.perPlayer().isPresent()) y = note(ScreenTexts.perPlayer(strength.perPlayer().get(), locale), List.of(), y + canvas.size(4));
         return strength.adjusted() ? note(ScreenTexts.text("adjusted"), List.of(Component.translatable(entry.boss() ? "lexiscope.screen.adjusted.hover" : "lexiscope.screen.adjusted.hover.mob")), y) : y;
+    }
+
+    /** What all of them have more than a normal mob. They are different mobs, so nothing else is sure. */
+    private int special(List<StrengthSource.Extra> extras, int y) {
+        if (extras.isEmpty()) return note(ScreenTexts.text("strength.special"), List.of(), y);
+        y = canvas.paragraph(ScreenTexts.text("strength.extras"), body.x(), y, body.width(), canvas.text, StyleColor.PAGE_NOTE) + canvas.size(3);
+        List<Value> values = new ArrayList<>();
+        for (StrengthSource.Extra extra : extras) {
+            String unit = extra.isShare() ? "%" : "";
+            Range amount = extra.isShare() ? extra.amount().map(share -> share * 100) : extra.amount();
+            values.add(new Value(ScreenTexts.text(extra.stat()), "+" + ScreenTexts.number(amount.min(), locale) + unit, amount.isFixed() ? List.of()
+                    : List.of(Component.translatable("lexiscope.screen.strength.extras.hover", "+" + ScreenTexts.number(amount.max(), locale) + unit))));
+        }
+        return grid(values, 0, y);
     }
 
     /** The number is what a player really loses, so it follows the difficulty. */
@@ -113,10 +132,16 @@ final class InfoPage {
         Optional<Range> damage = strength.attackOnPlayers(difficulty);
         String name = ScreenTexts.text("attack");
         if (damage.isEmpty()) return new Value(name, "–", why(strength.attackKinds()));
-        List<Component> hover = new ArrayList<>();
+        List<Component> hover = new ArrayList<>(ScreenTexts.parts(strength.parts(), Strength.Part::attack, part -> ScreenTexts.range(part, locale)));
+        if (!hover.isEmpty() && !damage.equals(strength.attack())) hover.add(Component.translatable("lexiscope.screen.part.now", difficulty.getDisplayName(), ScreenTexts.range(damage.get(), locale)));
+        hover.addAll(notes(strength, "attack"));
         hover.add(Component.translatable("lexiscope.screen.attack.hover", difficulty.getDisplayName()));
         if (strength.attackKinds().contains(AttackKind.MELEE) && strength.attackKinds().size() > 1) hover.add(Component.translatable("lexiscope.screen.attack.hover.melee"));
         return new Value(name, ScreenTexts.range(damage.get(), locale), hover);
+    }
+
+    private static List<Component> notes(Strength strength, String stat) {
+        return strength.notes().stream().filter(note -> note.stat().equals(stat)).map(StrengthSource.Note::text).toList();
     }
 
     /** A dash needs a reason. */

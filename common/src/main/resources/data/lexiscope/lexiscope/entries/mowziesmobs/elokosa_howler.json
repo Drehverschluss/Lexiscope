@@ -1,0 +1,9 @@
+{
+  "entity": "mowziesmobs:elokosa_howler",
+  "base_attributes": {
+    "max_health": {
+      "min": 6,
+      "max": 20
+    }
+  }
+}

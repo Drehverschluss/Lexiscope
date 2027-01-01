@@ -1,0 +1,16 @@
+{
+  "entity": "cataclysm:kobolediator",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:cursed_pyramid",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "structure",
+      "id": "cataclysm:desert_temple",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "entity": "deeperdarker:sludge",
+  "base_attributes": {
+    "max_health": {
+      "min": 1,
+      "max": 16
+    }
+  },
+  "hits": [
+    {
+      "attack_damage": 1,
+      "times": 0
+    },
+    {
+      "attack_damage": 4
+    }
+  ]
+}

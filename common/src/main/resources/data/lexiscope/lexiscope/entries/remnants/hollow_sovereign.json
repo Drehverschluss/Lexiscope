@@ -1,0 +1,21 @@
+{
+  "entity": "remnants:hollow_sovereign",
+  "dimension": "remnant_bosses:eclipsed_realm",
+  "attack": "melee",
+  "hits": [
+    {
+      "times": 0,
+      "plus": {
+        "min": 9,
+        "max": 16
+      }
+    }
+  ],
+  "locations": [
+    {
+      "type": "structure",
+      "id": "remnant_bosses:hollow_citadel",
+      "dimension": "remnant_bosses:eclipsed_realm"
+    }
+  ]
+}

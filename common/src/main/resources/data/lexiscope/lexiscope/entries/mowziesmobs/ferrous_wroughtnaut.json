@@ -1,0 +1,11 @@
+{
+  "entity": "mowziesmobs:ferrous_wroughtnaut",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "mowziesmobs:wrought_chamber",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

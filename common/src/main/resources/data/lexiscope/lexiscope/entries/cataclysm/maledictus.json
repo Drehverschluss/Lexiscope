@@ -1,0 +1,11 @@
+{
+  "entity": "cataclysm:maledictus",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:frosted_prison",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

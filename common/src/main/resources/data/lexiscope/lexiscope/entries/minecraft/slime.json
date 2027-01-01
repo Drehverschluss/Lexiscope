@@ -4,10 +4,15 @@
     "max_health": {
       "min": 1,
       "max": 16
-    },
-    "attack_damage": {
-      "min": 0,
-      "max": 4
     }
-  }
+  },
+  "hits": [
+    {
+      "attack_damage": 1,
+      "times": 0
+    },
+    {
+      "attack_damage": 4
+    }
+  ]
 }

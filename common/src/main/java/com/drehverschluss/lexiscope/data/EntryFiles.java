@@ -125,7 +125,8 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
         if (result.error().isPresent()) return broken(source.file, source.pack, field(json) + firstLine(result.error().get().message()));
         MobEntry entry = result.getOrThrow();
         if (!BuiltInRegistries.ENTITY_TYPE.containsKey(entry.entity())) {
-            return isInstalled(entry.entity()) ? broken(source.file, source.pack, "there is no mob " + entry.entity()) : Optional.empty();
+            // Files of Lexiscope may know more mobs than an older version of their mod has.
+            return isInstalled(entry.entity()) && !isOwn(source.pack) ? broken(source.file, source.pack, "there is no mob " + entry.entity()) : Optional.empty();
         }
         String unknown = json.getAsJsonObject().keySet().stream().filter(field -> !MobEntry.FIELDS.contains(field)).collect(Collectors.joining(", "));
         if (!unknown.isEmpty()) Constants.LOG.warn("Lexiscope: {} (pack {}) has fields I don't know, they are ignored: {}", source.file, source.pack, unknown);

@@ -1,0 +1,21 @@
+{
+  "entity": "remnants:gravebound_warden",
+  "dimension": "remnant_bosses:eclipsed_realm",
+  "attack": "melee",
+  "hits": [
+    {
+      "times": 0,
+      "plus": {
+        "min": 12,
+        "max": 18
+      }
+    }
+  ],
+  "locations": [
+    {
+      "type": "structure",
+      "id": "remnant_bosses:gravebound_catacombs",
+      "dimension": "remnant_bosses:eclipsed_realm"
+    }
+  ]
+}

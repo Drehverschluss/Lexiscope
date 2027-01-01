@@ -9,6 +9,7 @@ import com.drehverschluss.lexiscope.network.CodexList.Line;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.places.Here;
 import com.drehverschluss.lexiscope.places.PlaceOrigin;
+import com.drehverschluss.lexiscope.strength.Strength;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -114,6 +116,11 @@ public final class ScreenTexts {
         return low.equals(high) ? low : low + "–" + high;
     }
 
+    /** Nobody needs half a point of a large health. */
+    public static String health(Range range, Locale locale) {
+        return range(range.max() < 20 ? range : range.map(Math::round), locale);
+    }
+
     /** {@code de_de} of the game is {@code de-DE} of Java. */
     public static Locale locale(String language) {
         return Locale.forLanguageTag(language.replace('_', '-'));
@@ -173,9 +180,44 @@ public final class ScreenTexts {
         List<String> parts = new ArrayList<>(List.of(dimension(here.dimension())));
         here.biome().ifPresent(id -> parts.add(biome(id)));
         here.structure().ifPresent(id -> parts.add(structure(id)));
+        here.zone().ifPresent(zone -> parts.add(plain(zone)));
         here.mobLevel().ifPresent(level -> parts.add(text("here.level", range(level, locale))));
-        here.worldTier().ifPresent(tier -> parts.add(text("here.world_tier", tier)));
+        here.worldTier().ifPresent(tier -> parts.add(text("here.world_tier", plain(tier))));
         return text("here", String.join(", ", parts));
+    }
+
+    /** Some mods put little pictures of a font of their own into their names, other fonts don't have them. */
+    public static String plain(Component text) {
+        return text.getString().codePoints().filter(Character::isBmpCodePoint).filter(one -> Character.getType(one) != Character.PRIVATE_USE)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString().strip();
+    }
+
+    // ------------------------------------------------------------ strength
+
+    /** "+6,750", "-4". */
+    private static String signed(Range range, String text) {
+        return range.max() > 0 || range.min() >= 0 ? "+" + text : text;
+    }
+
+    /** How a value comes about, one line for each source: "Base 450", "Level 100: +6,750". Empty if nothing but the mob itself counts. */
+    public static List<Component> parts(List<Strength.Part> parts, Function<Strength.Part, Range> value, Function<Range, String> text) {
+        List<Component> lines = new ArrayList<>();
+        for (int i = 1; i < parts.size(); i++) {
+            Range added = value.apply(parts.get(i));
+            if (!added.equals(Range.of(0))) lines.add(Component.translatable("lexiscope.screen.part", plain(parts.get(i).name()), signed(added, text.apply(added))));
+        }
+        if (!lines.isEmpty()) lines.addFirst(Component.translatable("lexiscope.screen.part.base", text.apply(value.apply(parts.getFirst()))));
+        return lines;
+    }
+
+    /** "For one player. Each extra player adds 23 health and 3% attack, up to 5 players." */
+    public static String perPlayer(Strength.PerPlayer more, Locale locale) {
+        String now = more.players() < 2 ? text("per_player.one") : text("per_player.now", more.players());
+        List<String> adds = new ArrayList<>();
+        if (more.health().max() > 0) adds.add(text("per_player.health", health(more.health(), locale)));
+        if (more.attack() > 0) adds.add(text("per_player.attack", number(more.attack() * 100, locale)));
+        if (more.players() >= more.mostPlayers() || adds.isEmpty()) return now + " " + text("per_player.full");
+        return now + " " + text("per_player.more", adds.size() == 1 ? adds.getFirst() : text("per_player.both", adds.get(0), adds.get(1)), more.mostPlayers());
     }
 
     // ------------------------------------------------------------ places

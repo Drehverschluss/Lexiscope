@@ -14,10 +14,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.Difficulty;
 
 /**
  * One file in {@code data/<namespace>/lexiscope/entries/}. Only {@code entity} is required, every other field replaces what
  * Lexiscope finds on its own. The boss files of Boss Checklist Additions can be read without changes.
+ *
+ * @param byDifficulty some mods multiply the own values of their mobs when they appear, for example health by 1.25 on normal and by 1.5 on hard
  */
 public record MobEntry(
         ResourceLocation entity,
@@ -27,6 +30,8 @@ public record MobEntry(
         Optional<List<Place>> moreLocations,
         Optional<Integer> tier,
         Map<ResourceLocation, Range> baseAttributes,
+        Map<Difficulty, Map<ResourceLocation, Double>> byDifficulty,
+        Optional<List<Hit>> hits,
         Optional<List<AttackKind>> attack,
         Optional<List<ResourceLocation>> lootTables,
         Optional<List<ExtraDrop>> extraDrops,
@@ -35,9 +40,13 @@ public record MobEntry(
         Optional<List<String>> accepted,
         Optional<Boolean> hidden) {
 
+    private static final ResourceLocation ATTACK = ResourceLocation.withDefaultNamespace("generic.attack_damage");
+
     /** Every field a file can have. Anything else is probably a typo. */
-    static final Set<String> FIELDS = Set.of("entity", "dimension", "location", "locations", "more_locations", "tier", "base_attributes", "attack", "loot_tables",
+    static final Set<String> FIELDS = Set.of("entity", "dimension", "location", "locations", "more_locations", "tier", "base_attributes", "by_difficulty", "hits", "attack", "loot_tables",
             "extra_drops", "quests", "model", "accepted", "hidden");
+
+    private static final Codec<ResourceLocation> ATTRIBUTE = Codec.STRING.comapFlatMap(MobEntry::attribute, ResourceLocation::toString);
 
     public static final Codec<MobEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             ResourceLocation.CODEC.fieldOf("entity").forGetter(MobEntry::entity),
@@ -46,8 +55,11 @@ public record MobEntry(
             Place.CODEC.listOf().optionalFieldOf("locations").forGetter(MobEntry::locations),
             Place.CODEC.listOf().optionalFieldOf("more_locations").forGetter(MobEntry::moreLocations),
             Codec.intRange(1, 6).optionalFieldOf("tier").forGetter(MobEntry::tier),
-            Codec.unboundedMap(Codec.STRING.comapFlatMap(MobEntry::attribute, ResourceLocation::toString), Range.CODEC)
+            Codec.unboundedMap(ATTRIBUTE, Range.CODEC)
                     .optionalFieldOf("base_attributes", Map.of()).forGetter(MobEntry::baseAttributes),
+            Codec.unboundedMap(Difficulty.CODEC, Codec.unboundedMap(ATTRIBUTE, Codec.doubleRange(0, 1000)))
+                    .optionalFieldOf("by_difficulty", Map.of()).forGetter(MobEntry::byDifficulty),
+            Hit.CODEC.listOf(1, 16).optionalFieldOf("hits").forGetter(MobEntry::hits),
             AttackKind.LIST_CODEC.optionalFieldOf("attack").forGetter(MobEntry::attack),
             ResourceLocation.CODEC.listOf().optionalFieldOf("loot_tables").forGetter(MobEntry::lootTables),
             ExtraDrop.CODEC.listOf().optionalFieldOf("extra_drops").forGetter(MobEntry::extraDrops),
@@ -73,8 +85,10 @@ public record MobEntry(
         attributes.putAll(later.baseAttributes);
         // "location" and "locations" answer the same question, so a later file with one of them replaces both.
         boolean moved = later.location.isPresent() || later.locations.isPresent();
+        // A later number for the attack damage means just this number, however the hits were calculated before.
+        boolean newAttack = later.baseAttributes.containsKey(ATTACK);
         return new MobEntry(entity, later.dimension.or(() -> dimension), moved ? later.location : location, moved ? later.locations : locations, later.moreLocations.or(() -> moreLocations),
-                later.tier.or(() -> tier), Map.copyOf(attributes), later.attack.or(() -> attack), later.lootTables.or(() -> lootTables),
+                later.tier.or(() -> tier), Map.copyOf(attributes), later.byDifficulty.isEmpty() ? byDifficulty : later.byDifficulty, newAttack ? later.hits : later.hits.or(() -> hits), later.attack.or(() -> attack), later.lootTables.or(() -> lootTables),
                 later.extraDrops.or(() -> extraDrops), later.quests.or(() -> quests), later.model.or(() -> model), later.accepted.or(() -> accepted),
                 later.hidden.or(() -> hidden));
     }
@@ -93,6 +107,23 @@ public record MobEntry(
 
     private Place inDimension(Place place) {
         return new Place(place.type, place.id, place.dimension.or(() -> dimension));
+    }
+
+    /**
+     * For mobs whose hits are not simply their attack damage: {@code times} the attack damage, {@code plus} something. Bonuses of other mods change the attack damage, so
+     * they only count as far as the hit depends on it. With {@code "times": 0} the damage is fixed.
+     *
+     * @param attackDamage of this kind of the mob, for example of a small slime. Without it the one the mob has
+     * @param times {@code min} belongs to the weakest hit, {@code max} to the strongest
+     * @param plus like {@code times}, can be below 0
+     * @param whole the mob only uses the whole part of its attack damage, like a bee
+     */
+    public record Hit(Optional<Double> attackDamage, Range times, Range plus, boolean whole) {
+        public static final Codec<Hit> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.doubleRange(0, 2048).optionalFieldOf("attack_damage").forGetter(Hit::attackDamage),
+                Range.CODEC.optionalFieldOf("times", Range.of(1)).forGetter(Hit::times),
+                Range.ANY_CODEC.optionalFieldOf("plus", Range.of(0)).forGetter(Hit::plus),
+                Codec.BOOL.optionalFieldOf("whole", false).forGetter(Hit::whole)).apply(instance, Hit::new));
     }
 
     /** Where a mob can be found. {@code structure} and {@code biome} need an id. */

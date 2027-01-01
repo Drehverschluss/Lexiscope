@@ -15,7 +15,10 @@ import com.drehverschluss.lexiscope.learn.Adjustment;
 import com.drehverschluss.lexiscope.learn.BossBarWatch;
 import com.drehverschluss.lexiscope.learn.Encounters;
 import com.drehverschluss.lexiscope.learn.WorldKnowledge;
+import com.drehverschluss.lexiscope.places.Spot;
 import com.drehverschluss.lexiscope.strength.Strength;
+import com.drehverschluss.lexiscope.strength.StrengthCalculator;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -123,7 +126,7 @@ final class LearnTests {
         stronger(strong, 3);
         strong.getAttribute(Attributes.ARMOR).setBaseValue(7);
         meet.accept(strong);
-        Strength shown = knowledge.adjustment(boss).apply(TestList.strength(helper, "five_d"));
+        Strength shown = learned(helper, knowledge, "five_d");
         equal(shown.health() + ", " + shown.armor(), "60, 7", "a boss is learned at once, armor too where there was none");
         meet.accept(mob(helper, "five_d"));
         equal(knowledge.adjustment(boss), Adjustment.NONE, "the next one is normal again");
@@ -134,7 +137,7 @@ final class LearnTests {
             stronger(strongCow, 2);
             meet.accept(strongCow);
         }
-        equal(knowledge.adjustment(cow).apply(TestList.strength(helper, "minecraft:cow")).health(), Range.of(20), "three strong cows");
+        equal(learned(helper, knowledge, "minecraft:cow").health(), Range.of(20), "three strong cows");
 
         for (double factor : new double[] {2, 3, 4, 5, 2}) {
             Mob leader = mob(helper, "minecraft:zombie");
@@ -155,7 +158,7 @@ final class LearnTests {
             stronger(strongSlime, 2);
             meet.accept(strongSlime);
         }
-        equal(knowledge.adjustment(slime).apply(TestList.strength(helper, "minecraft:slime")).health(), new Range(2, 32), "outside of the range");
+        equal(learned(helper, knowledge, "minecraft:slime").health(), new Range(2, 32), "outside of the range");
 
         knowledge.playedWith("first");
         that(!knowledge.adjustment(slime).equals(Adjustment.NONE), "known since the first start");
@@ -163,6 +166,19 @@ final class LearnTests {
         that(!knowledge.adjustment(slime).equals(Adjustment.NONE), "the same mods");
         knowledge.playedWith("other mods");
         equal(knowledge.adjustment(slime), Adjustment.NONE, "learned again with other mods");
+
+        // A world from before there were connections does not say how it has calculated.
+        knowledge.adjust(boss, new Adjustment(new Adjustment.Change(2, 0), new Adjustment.Change(1, 0), new Adjustment.Change(1, 0), new Adjustment.Change(1, 0)));
+        knowledge.learnBoss(id("six_a"));
+        that(knowledge.calculatedWith("levels 1"), "something was forgotten");
+        equal(knowledge.adjustment(boss), Adjustment.NONE, "learned again with a connection");
+        equal(knowledge.bosses(), Set.of(id("six_a")), "what does not depend on it stays");
+        that(!knowledge.calculatedWith("levels 1"), "the same again");
+    }
+
+    private static Strength learned(GameTestHelper helper, WorldKnowledge knowledge, String id) {
+        CodexMob mob = TestList.mob(TestList.codex(helper), id);
+        return StrengthCalculator.calculate(mob, List.of(Spot.at(helper.getLevel(), helper.absolutePos(BlockPos.ZERO))), null, knowledge.adjustment(mob.id())).orElseThrow();
     }
 
     private static void bossBar(GameTestHelper helper) {

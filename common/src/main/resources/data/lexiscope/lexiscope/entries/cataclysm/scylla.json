@@ -1,0 +1,17 @@
+{
+  "entity": "cataclysm:scylla",
+  "dimension": "minecraft:overworld",
+  "base_attributes": {
+    "attack_damage": {
+      "min": 17,
+      "max": 18
+    }
+  },
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:acropolis",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

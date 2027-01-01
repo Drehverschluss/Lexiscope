@@ -21,6 +21,8 @@ public final class WorldKnowledge extends WorldFile {
     private static final String NAME = "lexiscope_knowledge";
 
     private String fingerprint = "";
+    /** What the values were calculated with when they were compared. Empty in worlds that were saved before there were connections to other mods. */
+    private String calculation = "";
     private final Map<ResourceLocation, Place> places = new HashMap<>();
     private final Set<ResourceLocation> bosses = new HashSet<>();
     private final Map<ResourceLocation, Adjustment> adjustments = new HashMap<>();
@@ -41,6 +43,20 @@ public final class WorldKnowledge extends WorldFile {
         if (!this.fingerprint.isEmpty()) adjustments.clear();
         this.fingerprint = fingerprint;
         setDirty();
+    }
+
+    /**
+     * As soon as the values are calculated in another way, old differences are wrong: what was unknown then may be part of the calculation now and would count twice.
+     *
+     * @return something was forgotten
+     */
+    public boolean calculatedWith(String calculation) {
+        if (calculation.equals(this.calculation)) return false;
+        boolean had = !adjustments.isEmpty();
+        adjustments.clear();
+        this.calculation = calculation;
+        setDirty();
+        return had;
     }
 
     public Map<ResourceLocation, Place> places() {
@@ -75,6 +91,7 @@ public final class WorldKnowledge extends WorldFile {
     @Override
     protected void read(CompoundTag tag) {
         fingerprint = tag.getString("fingerprint");
+        calculation = tag.getString("calculation");
         each(tag.getCompound("places"), (id, all, key) -> Place.CODEC.parse(NbtOps.INSTANCE, all.get(key)).result().ifPresent(place -> places.put(id, place)));
         for (Tag one : tag.getList("bosses", Tag.TAG_STRING)) Optional.ofNullable(ResourceLocation.tryParse(one.getAsString())).ifPresent(bosses::add);
         each(tag.getCompound("adjustments"), (id, all, key) -> Adjustment.read(all, key).ifPresent(adjustment -> adjustments.put(id, adjustment)));
@@ -94,6 +111,7 @@ public final class WorldKnowledge extends WorldFile {
     @Override
     protected void write(CompoundTag tag) {
         tag.putString("fingerprint", fingerprint);
+        tag.putString("calculation", calculation);
         CompoundTag allPlaces = new CompoundTag(), allAdjustments = new CompoundTag();
         places.forEach((id, place) -> Place.CODEC.encodeStart(NbtOps.INSTANCE, place).ifSuccess(one -> allPlaces.put(id.toString(), one)));
         adjustments.forEach((id, adjustment) -> allAdjustments.put(id.toString(), adjustment.write()));

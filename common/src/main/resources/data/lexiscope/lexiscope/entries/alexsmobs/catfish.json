@@ -1,0 +1,9 @@
+{
+  "entity": "alexsmobs:catfish",
+  "base_attributes": {
+    "max_health": {
+      "min": 10,
+      "max": 30
+    }
+  }
+}

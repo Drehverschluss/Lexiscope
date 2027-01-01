@@ -1,0 +1,17 @@
+{
+  "entity": "bosses_of_mass_destruction:lich",
+  "dimension": "minecraft:overworld",
+  "attack": "ranged",
+  "hits": [
+    {
+      "times": 1
+    }
+  ],
+  "locations": [
+    {
+      "type": "structure",
+      "id": "bosses_of_mass_destruction:lich_tower",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

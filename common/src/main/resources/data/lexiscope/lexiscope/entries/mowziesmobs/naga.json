@@ -1,0 +1,14 @@
+{
+  "entity": "mowziesmobs:naga",
+  "dimension": "minecraft:overworld",
+  "attack": [
+    "melee",
+    "ranged"
+  ],
+  "locations": [
+    {
+      "type": "natural",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

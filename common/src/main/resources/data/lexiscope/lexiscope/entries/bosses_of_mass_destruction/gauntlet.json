@@ -1,0 +1,15 @@
+{
+  "entity": "bosses_of_mass_destruction:gauntlet",
+  "dimension": "minecraft:the_nether",
+  "attack": [
+    "melee",
+    "ranged"
+  ],
+  "locations": [
+    {
+      "type": "structure",
+      "id": "bosses_of_mass_destruction:gauntlet_arena",
+      "dimension": "minecraft:the_nether"
+    }
+  ]
+}

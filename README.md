@@ -10,7 +10,7 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue">
 </p>
 
-> **Work in progress.** Everything for the mobs of Minecraft itself is done: lists, a model, strength, location, drops and your own progress. Mobs of other mods show up as well, but there are no integrations with other mods yet. Everything marked as *planned* below describes where I am taking it, not what it does today.
+> **Work in progress.** Everything for the mobs of Minecraft itself is done: lists, a model, strength, location, drops and your own progress. Mobs of other mods show up as well, with the right strength if Dynamic Difficulty, Dungeon Difficulty or Apotheosis make them stronger. Special loot of other mods is not connected yet. Everything marked as *planned* below describes where I am taking it, not what it does today.
 
 Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game codex for every boss and mob. One screen shows how strong they are, where to find them, what they drop and how far you have come, and modded mobs show up on their own.
 
@@ -29,7 +29,8 @@ Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game
 - **Ranges instead of wrong numbers:** some values are only rolled when a mob appears, like the size of a slime or the health of a horse. Lexiscope ships small files for these vanilla mobs and shows a range. Mobs that don't use their attack damage, like creepers or skeletons, show how they fight instead. Mobs that do both, like blazes, show both.
 - **Drops for the place you are in:** loot tables can ask for a dimension, a biome, a structure or a height. For normal mobs Lexiscope answers that for the spot you are standing on, every time you open an entry. What doesn't drop there stays visible in gray, with the reason. Time and weather are not counted in, such drops show without a number.
 - **Sizes and colors:** slimes, magma cubes and sheep drop different things depending on their size or color. All of them are calculated, and a drop that only some of them have says so.
-- **Learns from real fights:** other mods can make a mob stronger at the moment it appears. When you fight it, Lexiscope compares the real mob with its calculation and remembers the ratio. Potion effects, enchantments and worn armor don't count. A boss is adjusted after one meeting, a normal mob only if three of them agree. With other mods or data packs the values are learned again.
+- **Knows what other mods add:** Dynamic Difficulty (mob level), Dungeon Difficulty (dungeons and number of players) and Apotheosis (World Tier) are counted in for the spot you are standing on and for your own World Tier. A boss is calculated for the place where it lives. Hover over a value to see where it comes from, one line for each mod.
+- **Learns from real fights:** other mods can still make a mob stronger at the moment it appears. When you fight it, Lexiscope compares the real mob with its calculation and remembers the ratio. Bonuses it already knows, potion effects, enchantments and worn armor don't count. A boss is adjusted after one meeting, a normal mob only if three of them agree. With other mods, data packs or settings the values are learned again.
 - **Where to find them:** first the files of data packs, then those of Lexiscope for vanilla mobs that appear by code, then the spawn lists of biomes and structures and the building parts of structures. A few places that only the code of the game knows, like the cave spiders of a mineshaft, are in the files of Lexiscope too. If nobody knows where a boss lives, the structure it stands in at the first meeting is remembered for the whole world. The building parts are searched in the background and the result is kept until mods or data packs change, so neither the start nor the game has to wait.
 - **Your progress:** for a boss, everybody who has hurt it gets the victory, also through a companion. Deaths in a fight count even if you fall, and your best attempt is the smallest share of health the boss had left. For normal mobs every kill counts that the game credits to you, and existing worlds start with the statistics of Minecraft.
 - **Always fits:** the screen is 480 x 270 GUI pixels large. If that doesn't fit into your window, the GUI scale is lowered while it is open and goes back afterwards. It has its own pixel font, in a fitting size for every GUI scale, so the text stays small and sharp. Letters the font doesn't have, like Cyrillic or Chinese, come from the font of the game.
@@ -146,6 +147,8 @@ Everything Lexiscope finds on its own can be changed with a data pack. `/reload`
 | `location`, `locations` | Where it is, instead of what Lexiscope finds: one place or a list of them: `structure` and `biome` with an `id`, `natural` or `summoned`, each with an optional `dimension`. An empty list means that the mob never appears by itself |
 | `more_locations` | The same as a list, but in addition to what Lexiscope finds. For structures whose spawners are built by code |
 | `base_attributes` | Values the mob only gets when it appears, as a number or as `min` and `max`. Any attribute id works, `max_health` is short for `minecraft:generic.max_health` |
+| `by_difficulty` | For mobs whose values depend on the difficulty of the world when they appear: factors for `easy`, `normal` and `hard`, for example `{ "normal": { "max_health": 1.25 }, "hard": { "max_health": 1.5 } }` |
+| `hits` | For mobs whose hits are not simply their attack damage, a list with one entry for every kind of hit: `times` the attack damage and `plus` something (numbers, or `min` and `max`). `attack_damage` is the attack damage of a small or young one, `"whole": true` cuts off the decimals. With `"times": 0` the damage is fixed. Unlike `attack_damage` in `base_attributes`, bonuses of other mods are counted in correctly |
 | `hidden` | `true` leaves the mob out |
 | `loot_tables` | More tables that belong to the boss, for example the chest it leaves behind. They add to its own table |
 | `extra_drops` | Items that are in no table because code gives them, like the nether star: a list of `item`, `chance` (1 if missing), `count` (a number or `min` and `max`), `note`, a few words or a translation key, and `equipment`. With the chance 0 it shows without a number, for what never comes in a usual kill. `"equipment": "always"` or `"sometimes"` marks what the mob wears or holds, the chance is then the one in a kill. It replaces what Lexiscope finds itself for this item |
@@ -271,18 +274,28 @@ Tags look like all tags of the game, for example `data/lexiscope/tags/entity_typ
 | `table` or `pools` | What can come: a loot table, or tags whose items are equally likely |
 | `places` | Only there, each with `structures`, `biomes` or `dimension`, a `table` and a `chance`. The first one that fits counts. `sources` says who has the row, `normal` if it is missing |
 | `where` | A few words for everybody who is somewhere else. Without them Lexiscope names the place itself |
-| `from_level`, `or_world_tier` | Only from this level of the mob on, or from this World Tier on. Nothing tells Lexiscope these numbers yet, so such rows show as "not here" (*integrations planned*) |
+| `from_level`, `or_world_tier` | Only from this level of the mob on (Dynamic Difficulty), or from this World Tier on (Apotheosis, 1 is Haven and 5 is Pinnacle). Without these mods such rows show as "not here" |
 | `name`, `icon`, `order`, `note`, `filters`, `rare` | As in `drop_rows`. Without a name the key `lexiscope.row.<namespace>.<id>` is used |
 
 A row that can't be used only loses itself, and `/lexiscope check` names it.
+
+The same file can tell Lexiscope that a script gives bosses more health for every player on the server: `"boss_health": { "per_player": 0.05, "most_players": 5, "modifier": "mypack:boss_health" }`. `modifier` is the id of the attribute modifier the script uses, so the bonus is not counted twice. Lexiscope only shows it, the script has to do it.
 
 **Steps for unlocking by kills:** `data/<namespace>/lexiscope/steps/<name>.json`, for example `{ "hostile": [1, 20, 50, 100], "animals": [1, 5] }`. The groups are `hostile`, `animals`, `water` and `special`. The numbers stand for strength, own drops, common lines and rare lines. With fewer than four, the last one counts for the rest.
 
 ## Mod compatibility
 
-<!-- Tested mods and versions will be added later. -->
+All of them are optional. If one is missing or its version doesn't fit, only this part is missing, the log says so in one line, and the game starts as usual.
 
-There are no integrations yet. Other mods will always be optional.
+| Mod | Tested version | What Lexiscope shows |
+|---|---|---|
+| Dynamic Difficulty | 1.3.8 | The level of a mob or boss and what it adds to health, armor and damage |
+| Dungeon Difficulty | 3.9.2 | The bonus of dungeons and dimensions and the one for more players. Also works with Dungeon Difficulty Addition 2.6.0 |
+| Apotheosis | 8.9.1 | The bonus of your World Tier, and what elites and invaders have at least |
+
+Lexiscope has files with the place, the way to summon or wake them, and short tips for the bosses of these mods: L_Ender's Cataclysm, Mowzie's Mobs, Bosses of Mass Destruction, Alex's Mobs, Remnant Bosses, Loot & Explore, Deeper and Darker, and Friends & Foes. They have no tier, because that is up to your pack. A data pack always wins over them.
+
+With Apothic Attributes, about five of a hundred hits of a mob are critical. Lexiscope shows the damage without that.
 
 ## Project layout
 
@@ -300,6 +313,7 @@ Requires Java 21. Gradle 9.2.1 (wrapper), ModDevGradle, NeoForge 21.1.
 
 - No local jars are needed to build or run.
 - For the dev runs, every jar in `libs/test/` (git-ignored) is added via `localRuntime`. Put the mod jars you want to test with there.
+- The mods Lexiscope connects with are only needed to compile (`compileOnly`) and come from their Maven repositories. They are never part of the jar. Each of them has one class in `neoforge/.../compat/`, and `Connections` is the only place that loads them.
 
 ```
 ./gradlew build                  # jar in neoforge/build/libs (lexiscope-neoforge-<version>+1.21.1.jar)
@@ -309,7 +323,7 @@ Requires Java 21. Gradle 9.2.1 (wrapper), ModDevGradle, NeoForge 21.1.
 
 ### Testing
 
-1. `./gradlew :neoforge:runGameTestServer` runs all fixed tests without a window (about 30 seconds). One of them lets every vanilla mob really appear 60 times and compares health, armor and damage with what Lexiscope shows. Another one rolls the loot table of every mob in all its sizes and colors 20,000 times and compares it with the calculated chances. A third one lets every vanilla mob appear and really die, and compares everything it drops, also its equipment. The contrast of every text in all four styles is calculated as well, at the worst spot of the picture behind it. `-Plexiscope.kills=20000` lets them die more often, `-Plexiscope.only=drops` only runs the tests whose name begins like that, and `-Plexiscope.files=<folder>` also reads all boss files of Boss Checklist Additions in that folder.
+1. `./gradlew :neoforge:runGameTestServer` runs all fixed tests without a window (about 30 seconds). One of them lets every vanilla mob really appear 60 times and compares health, armor and damage with what Lexiscope shows. Another one rolls the loot table of every mob in all its sizes and colors 20,000 times and compares it with the calculated chances. A third one lets every vanilla mob appear and really die, and compares everything it drops, also its equipment. The contrast of every text in all four styles is calculated as well, at the worst spot of the picture behind it. `-Plexiscope.kills=20000` lets them die more often, `-Plexiscope.only=drops` only runs the tests whose name begins like that, and `-Plexiscope.files=<folder>` also reads all boss files of Boss Checklist Additions in that folder. With `-Plexiscope.mods=<folders>` the jars of these folders in `libs/` are loaded as well, then `-Plexiscope.only=compat` compares the calculated values with real mobs in the Overworld, the Nether and dungeons, for several World Tiers and for one and two players. All other tests expect plain Minecraft.
 2. `runServer` starts up to "Done", the log says how many bosses and mobs were found. Then try `/lexiscope list`.
 3. `runClient`: open a world and press N.
 
@@ -320,4 +334,5 @@ MIT, see [LICENSE](LICENSE).
 - The project is based on the [MultiLoader Template](https://github.com/jaredlll08/MultiLoader-Template) by Jared (CC0-1.0).
 - The screen uses the pixel font [Jersey](https://github.com/scfried/soft-type-jersey) by the Soft Type Project Authors, under the SIL Open Font License 1.1. I only adjusted the files so that every dot is exactly one pixel in the game. The license is in the jar (`licenses/Jersey-OFL.txt`).
 - The pictures of the styles are my own work, they belong to the ones of my mod [Gearscope](https://github.com/Drehverschluss/Gearscope). The painted parts (stone niche, the scroll of Ashen) were made with Dream Lab. The Ashen style is inspired by the resource pack Ashen 16x by Aim__Boot: only its colors and the way its containers are built served as a model, no file of it is used.
+- Everything else, also for the files about bosses of other mods: [CREDITS.md](CREDITS.md).
 - Bug reports and suggestions: [issue tracker](https://github.com/Drehverschluss/Lexiscope/issues).

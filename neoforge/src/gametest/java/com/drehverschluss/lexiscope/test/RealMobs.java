@@ -106,7 +106,7 @@ final class RealMobs {
     }
 
     /** The real damage, without armor and difficulty. */
-    private static double hit(Mob mob, ServerLevel level, BlockPos place) {
+    static double hit(Mob mob, ServerLevel level, BlockPos place) {
         IronGolem golem = EntityType.IRON_GOLEM.create(level);
         golem.moveTo(place, 0, 0);
         golem.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
@@ -132,7 +132,7 @@ final class RealMobs {
         }
     }
 
-    private static Set<Entity> entities(ServerLevel level) {
+    static Set<Entity> entities(ServerLevel level) {
         Set<Entity> all = new HashSet<>();
         level.getAllEntities().forEach(entity -> {
             if (entity != null) all.add(entity);

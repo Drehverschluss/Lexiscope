@@ -1,0 +1,17 @@
+{
+  "entity": "bosses_of_mass_destruction:void_blossom",
+  "dimension": "minecraft:overworld",
+  "attack": "magic",
+  "hits": [
+    {
+      "times": 1
+    }
+  ],
+  "locations": [
+    {
+      "type": "structure",
+      "id": "bosses_of_mass_destruction:void_blossom",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

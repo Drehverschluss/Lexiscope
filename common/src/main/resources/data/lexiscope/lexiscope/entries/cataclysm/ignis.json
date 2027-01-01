@@ -1,0 +1,11 @@
+{
+  "entity": "cataclysm:ignis",
+  "dimension": "minecraft:the_nether",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:burning_arena",
+      "dimension": "minecraft:the_nether"
+    }
+  ]
+}

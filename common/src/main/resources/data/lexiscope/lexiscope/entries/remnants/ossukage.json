@@ -1,0 +1,22 @@
+{
+  "entity": "remnants:ossukage",
+  "dimension": "minecraft:overworld",
+  "base_attributes": {
+    "max_health": 800,
+    "armor": 6
+  },
+  "hits": [
+    {
+      "attack_damage": 7,
+      "times": {
+        "min": 0.85,
+        "max": 1.25
+      }
+    }
+  ],
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
+}

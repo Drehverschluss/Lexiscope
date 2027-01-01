@@ -43,7 +43,8 @@ neoForge {
         // -Plexiscope.kills=<number> lets every vanilla mob die so often to check what it wears, 2000 without it.
         gameTestServer {
             type = 'gameTestServer'
-            gameDirectory = rootProject.file('run/tests/gametest')
+            // A name of its own (-Plexiscope.run=<name>) for every run, then several can go at once
+            gameDirectory = rootProject.file("run/tests/${project.findProperty('lexiscope.run') ?: 'gametest'}")
             systemProperty 'neoforge.enabledGameTestNamespaces', 'lexiscope_tests'
             if (project.hasProperty('lexiscope.files')) systemProperty 'lexiscope.files', project.property('lexiscope.files')
             if (project.hasProperty('lexiscope.only')) systemProperty 'lexiscope.only', project.property('lexiscope.only')
@@ -70,14 +71,67 @@ neoForge {
     [runs.client, runs.server].each { it.loadedMods = [mods."${mod_id}"] }
 }
 
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Muon'
+                url = 'https://maven.muon.rip/releases/'
+            }
+        }
+        filter { includeGroup 'dev.muon.dynamic_difficulty' }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Shadows of Fire'
+                url = 'https://maven.shadowsoffire.dev/releases/'
+            }
+        }
+        filter { includeGroup 'dev.shadowsoffire' }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Fzzy Config'
+                url = 'https://maven.fzzyhmstrs.me/'
+            }
+        }
+        filter { includeGroup 'me.fzzyhmstrs' }
+    }
+}
+
 // 'localRuntime': present in the dev runs only, never pulled by dependents of this mod
 configurations {
     runtimeClasspath.extendsFrom localRuntime
+    gametestCompileOnly.extendsFrom compileOnly
 }
 
 dependencies {
     // Local test mods (git-ignored libs/test), only present in the dev runs
     localRuntime fileTree(dir: rootProject.file('libs/test'), include: '*.jar')
+    // -Plexiscope.mods=level,dungeon,apoth also loads the jars of these folders in libs
+    (project.findProperty('lexiscope.mods') ?: '').toString().split(',').findAll { it }.each { folder ->
+        localRuntime fileTree(dir: rootProject.file("libs/${folder}"), include: '*.jar')
+    }
+
+    // Optional mods Lexiscope connects with (package compat). Never part of the jar
+    compileOnly("dev.muon.dynamic_difficulty:dynamic_difficulty-neoforge:${dynamic_difficulty_version}") { transitive = false }
+    compileOnly("me.fzzyhmstrs:fzzy_config:${fzzy_config_version}") { transitive = false }
+    compileOnly("maven.modrinth:dungeon-difficulty:${dungeon_difficulty_version}") { transitive = false }
+    compileOnly("maven.modrinth:tiny-config:${tiny_config_version}") { transitive = false }
+    compileOnly("dev.shadowsoffire:Apotheosis:${apotheosis_version}") { transitive = false }
+    compileOnly("dev.shadowsoffire:ApothicAttributes:${apothic_attributes_version}") { transitive = false }
+    compileOnly("dev.shadowsoffire:Placebo:${placebo_version}") { transitive = false }
 }
 
 // Separate jar per loader: lexiscope-neoforge-<mod_version>+<minecraft_version>.jar

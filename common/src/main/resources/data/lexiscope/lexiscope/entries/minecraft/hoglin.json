@@ -1,9 +1,18 @@
 {
   "entity": "minecraft:hoglin",
-  "base_attributes": {
-    "attack_damage": {
-      "min": 0.5,
-      "max": 8
+  "hits": [
+    {
+      "attack_damage": 0.5
+    },
+    {
+      "times": {
+        "min": 0.5,
+        "max": 1.5
+      },
+      "plus": {
+        "min": 0,
+        "max": -1
+      }
     }
-  }
+  ]
 }

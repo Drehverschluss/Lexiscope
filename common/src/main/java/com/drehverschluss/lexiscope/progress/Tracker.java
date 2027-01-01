@@ -26,6 +26,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.TraceableEntity;
 
 /**
  * Counts kills, deaths and fights while the server runs. A fight of a player with a boss starts with the first damage between the two (also by a companion) and
@@ -254,8 +255,8 @@ public final class Tracker {
     @Nullable
     private UUID player(@Nullable Entity attacker) {
         if (attacker instanceof ServerPlayer player) return isReal(player) ? player.getUUID() : null;
-        if (!(attacker instanceof OwnableEntity companion)) return null;
-        UUID owner = companion.getOwnerUUID();
+        // Pets, and whatever a spell or a relic has called.
+        UUID owner = attacker instanceof OwnableEntity companion ? companion.getOwnerUUID() : attacker instanceof TraceableEntity summoned && summoned.getOwner() instanceof ServerPlayer caller && isReal(caller) ? caller.getUUID() : null;
         return owner != null && (server.getPlayerList().getPlayer(owner) != null || progress.knows(owner)) ? owner : null;
     }
 

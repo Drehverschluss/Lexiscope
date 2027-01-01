@@ -309,7 +309,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
             if (selected != null) {
                 numbers(canvas);
                 page(canvas);
-                model.draw(canvas, selected.type(), selected.model().orElse(PLAIN));
+                model.draw(canvas, selected.type(), selected.boss(), selected.model().orElse(PLAIN));
             }
         }
         canvas.end();
@@ -431,7 +431,8 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
 
     /** What stands at the right end of a row: the tier, how far somebody is, or that it stands for several mobs. */
     private static String end(Line entry, int kills) {
-        if (entry.boss()) return entry.tier() > 0 ? ScreenTexts.text("row.tier", entry.tier()) : "";
+        // With tiers there is no room for the level, then it is in the hover text. The list is sorted by both.
+        if (entry.boss()) return entry.tier() > 0 ? ScreenTexts.text("row.tier", entry.tier()) : entry.level() > 0 ? ScreenTexts.text("row.level", entry.level()) : "";
         int last = Steps.last(entry.steps());
         return last > 0 ? kills < last ? kills + "/" + last : "" : entry.special().isPresent() ? ScreenTexts.text("kind.special") : "";
     }
@@ -460,6 +461,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         canvas.text(fitting, x, y, canvas.text, isSelected ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT);
         List<Component> hover = new ArrayList<>();
         if (!fitting.equals(name)) hover.addAll(List.of(Component.literal(name), Component.literal(entry.modName()).withStyle(ChatFormatting.GRAY)));
+        if (entry.boss() && entry.level() > 0) hover.add(Component.translatable("lexiscope.screen.row.level.hover", entry.level()));
         if (isNew) hover.add(Component.translatable("lexiscope.screen.row.new.hover"));
         canvas.tip(place, hover);
     }
@@ -522,6 +524,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         y += capitals + canvas.size(15);
 
         String tier = !selected.boss() ? ScreenTexts.text("kind." + selected.kind().getSerializedName()) : selected.miniboss() ? selected.tier() > 0 ? ScreenTexts.text("miniboss.tier", selected.tier()) : ScreenTexts.text("miniboss") : selected.tier() > 0 ? ScreenTexts.text("tier", selected.tier()) : "";
+        if (selected.boss() && selected.level() > 0) tier = tier.isEmpty() ? ScreenTexts.text("row.level.hover", selected.level()) : tier + ", " + ScreenTexts.text("row.level", selected.level());
         canvas.textRight(tier, area.right(), y, canvas.text, StyleColor.PAGE_TIER);
         int room = area.width() - (tier.isEmpty() ? 0 : canvas.width(tier, canvas.text) + canvas.size(8));
         String mod = canvas.fit(selected.modName(), room, canvas.text);

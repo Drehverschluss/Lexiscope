@@ -1,0 +1,12 @@
+{
+  "entity": "mowziesmobs:umvuthi",
+  "dimension": "minecraft:overworld",
+  "attack": "magic",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "mowziesmobs:umvuthana_grove",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "entity": "cataclysm:amethyst_crab",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:amethyst_nest",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:lush_caves",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

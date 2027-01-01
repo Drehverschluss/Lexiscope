@@ -1,5 +1,7 @@
 package com.drehverschluss.lexiscope.test;
 
+import com.drehverschluss.lexiscope.places.Spot;
+import net.minecraft.network.chat.Component;
 import static com.drehverschluss.lexiscope.test.Check.equal;
 import static com.drehverschluss.lexiscope.test.Check.that;
 
@@ -83,7 +85,7 @@ final class MobTests {
 
     private static Here here(ServerLevel level, BlockPos place) {
         level.getChunk(place); // the game only answers for places that are loaded
-        return new Here(level, place, Optional.empty(), Optional.empty());
+        return new Here(level, place, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static ServerLevel nether(GameTestHelper helper) {
@@ -259,7 +261,7 @@ final class MobTests {
         for (String other : List.of("minecraft:cow", "minecraft:cod", "minecraft:wither")) equal(book(helper).of(entry(helper, TestList.id(other))).orElseThrow().rows(), List.of(), "no rules for " + other);
     }
 
-    /** What phase 8 will plug in: a source that knows levels and a World Tier. */
+    /** A source that knows levels, a World Tier and the zone. */
     private static void levels(GameTestHelper helper) {
         StrengthSource source = new StrengthSource() {
             @Override
@@ -268,7 +270,7 @@ final class MobTests {
             }
 
             @Override
-            public Optional<Range> levels(EntityType<?> type, ServerLevel level, BlockPos place) {
+            public Optional<Range> levels(Mob mob, Spot spot, @Nullable ServerPlayer player) {
                 return Optional.of(new Range(45, 55));
             }
 
@@ -278,7 +280,19 @@ final class MobTests {
             }
 
             @Override
-            public void apply(Mob mob, int mobLevel, ServerLevel level, BlockPos place, @Nullable ServerPlayer player) {}
+            public Optional<Component> worldTierName(int tier) {
+                return tier == 4 ? Optional.of(Component.literal("Summit")) : Optional.empty();
+            }
+
+            @Override
+            public Optional<Component> zone(Mob mob, Spot spot) {
+                return Optional.of(Component.literal("\uD833\uDEE2 Dungeon 5"));
+            }
+
+            @Override
+            public List<Bonus> bonuses(Mob mob, Situation now) {
+                return List.of();
+            }
         };
         StrengthSources.add(source);
         try (Bot bot = new Bot(helper.getLevel(), "LexiLevels", helper.absolutePos(BlockPos.ZERO).getCenter())) {
@@ -287,7 +301,7 @@ final class MobTests {
             Drops drops = book(helper).of(entry(helper, ZOMBIE), here).orElseThrow();
             near(row(drops, "lexiscope.row.lexiscope_tests.unique").chance(), 0.00016, "twice as likely from World Tier 1 on");
             that(row(drops, "Crystal").why().isEmpty() && row(drops, "Crystal").chance().isEmpty(), "only some of the levels are high enough, so no number");
-            equal(ScreenTexts.here(here.view(), Locale.US), "Here: Overworld, Plains, level 45–55, World Tier 4.", "the line above the rows");
+            equal(ScreenTexts.here(here.view(), Locale.US), "Here: Overworld, Plains, Dungeon 5, level 45–55, World Tier Summit.", "the line above the rows");
         } finally {
             StrengthSources.remove(source);
         }

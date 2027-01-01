@@ -1,0 +1,9 @@
+{
+  "entity": "alexsmobs:warped_mosco",
+  "dimension": "minecraft:the_nether",
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
+}

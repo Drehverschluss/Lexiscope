@@ -38,7 +38,9 @@ final class MobModel {
     private static final float START = -25, TURN = 24;
     private static final long PAUSE = 4000;
     /** Small mobs don't fill the whole arch: at most so many GUI pixels for a block. */
-    private static final float MOST = 70;
+    private static final float MOST = 70, MOST_NORMAL = 50;
+    /** A normal mob only gets this share of the arch, so that bosses look like bosses. The larger it really is (in blocks), the more. */
+    private static final float SHARE_LEAST = 0.45F, SHARE_MOST = 0.85F, SHARE_START = 0.4F, SHARE_PER_BLOCK = 0.11F;
     private static final float ROOM = 0.96F;
     /** Half a second apart. */
     private static final int MOMENTS = 6;
@@ -77,7 +79,7 @@ final class MobModel {
         touched = Util.getMillis();
     }
 
-    void draw(Canvas canvas, EntityType<?> type, Model file) {
+    void draw(Canvas canvas, EntityType<?> type, boolean isBoss, Model file) {
         long now = Util.getMillis();
         // The same screen can come back, for example after the choice of a style.
         if (memory == null) buffers = MultiBufferSource.immediate(memory = new ByteBufferBuilder(1536));
@@ -93,7 +95,7 @@ final class MobModel {
             try {
                 Bounds bounds = BOUNDS.computeIfAbsent(type, one -> measure(mob));
                 pose(mob, now);
-                draw(canvas, place, mob, bounds, file, now % 50 / 50F);
+                draw(canvas, place, mob, bounds, isBoss, file, now % 50 / 50F);
             } catch (Exception | LinkageError | StackOverflowError | AssertionError e) {
                 broken(type, e);
                 mobs.put(type, Optional.empty());
@@ -139,12 +141,13 @@ final class MobModel {
         }
     }
 
-    private void draw(Canvas canvas, Canvas.Rect place, LivingEntity mob, Bounds bounds, Model file, float partial) {
+    private void draw(Canvas canvas, Canvas.Rect place, LivingEntity mob, Bounds bounds, boolean isBoss, Model file, float partial) {
         float tilt = TILT * Mth.DEG_TO_RAD;
         int footX = canvas.size(canvas.style.pedestalX()), footY = canvas.size(canvas.style.pedestalY());
         float aside = Math.min(footX - place.x(), place.right() - footX);
         float size = Math.min(aside / bounds.radius, (footY - place.y()) / (bounds.height * Mth.cos(tilt) + bounds.radius * Mth.sin(tilt))) * ROOM;
-        size = Math.min(size, MOST * canvas.scale) * file.scale();
+        if (!isBoss) size *= Mth.clamp(SHARE_START + SHARE_PER_BLOCK * Math.max(bounds.height, bounds.radius * 1.5F), SHARE_LEAST, SHARE_MOST);
+        size = Math.min(size, (isBoss ? MOST : MOST_NORMAL) * canvas.scale) * file.scale();
 
         Quaternionf turned = new Quaternionf().rotateZ(Mth.PI).rotateX(-tilt).rotateY((angle + file.rotation()) * Mth.DEG_TO_RAD);
         Vector3f foot = turned.transform(new Vector3f(-bounds.x, -bounds.y, -bounds.z));

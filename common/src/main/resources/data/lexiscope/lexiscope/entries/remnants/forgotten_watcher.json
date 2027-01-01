@@ -1,0 +1,21 @@
+{
+  "entity": "remnants:forgotten_watcher",
+  "dimension": "remnant_bosses:eclipsed_realm",
+  "attack": "magic",
+  "hits": [
+    {
+      "times": 0,
+      "plus": {
+        "min": 5,
+        "max": 7
+      }
+    }
+  ],
+  "locations": [
+    {
+      "type": "structure",
+      "id": "remnant_bosses:forgotten_observatory",
+      "dimension": "remnant_bosses:eclipsed_realm"
+    }
+  ]
+}

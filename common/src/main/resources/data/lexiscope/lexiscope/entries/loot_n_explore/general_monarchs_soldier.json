@@ -1,0 +1,29 @@
+{
+  "entity": "loot_n_explore:general_monarchs_soldier",
+  "dimension": "minecraft:overworld",
+  "by_difficulty": {
+    "normal": {
+      "max_health": 1.25
+    },
+    "hard": {
+      "max_health": 1.5
+    }
+  },
+  "locations": [
+    {
+      "type": "structure",
+      "id": "loot_n_explore:frozen_depths/frost_tower",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "structure",
+      "id": "loot_n_explore:frozen_depths/glacial_tomb",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "structure",
+      "id": "loot_n_explore:frozen_depths/monarchs_castle",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

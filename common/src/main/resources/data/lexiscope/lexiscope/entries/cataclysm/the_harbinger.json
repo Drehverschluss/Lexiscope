@@ -1,0 +1,11 @@
+{
+  "entity": "cataclysm:the_harbinger",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:ancient_factory",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

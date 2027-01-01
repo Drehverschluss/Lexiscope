@@ -1,0 +1,26 @@
+{
+  "entity": "cataclysm:coral_golem",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "biome",
+      "id": "minecraft:deep_ocean",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:deep_lukewarm_ocean",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:deep_cold_ocean",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:deep_frozen_ocean",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

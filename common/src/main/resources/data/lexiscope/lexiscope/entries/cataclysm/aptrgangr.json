@@ -1,0 +1,21 @@
+{
+  "entity": "cataclysm:aptrgangr",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:frosted_prison",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "structure",
+      "id": "cataclysm:abandoned_spire",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "structure",
+      "id": "cataclysm:abandoned_temple",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

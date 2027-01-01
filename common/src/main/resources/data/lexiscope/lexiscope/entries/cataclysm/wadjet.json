@@ -1,0 +1,21 @@
+{
+  "entity": "cataclysm:wadjet",
+  "dimension": "minecraft:overworld",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "cataclysm:cursed_pyramid",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "structure",
+      "id": "cataclysm:desert_site",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "structure",
+      "id": "cataclysm:desert_occupied_village",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

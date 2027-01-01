@@ -4,8 +4,10 @@ import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.codex.Steps;
+import com.drehverschluss.lexiscope.data.GroupFiles;
 import com.drehverschluss.lexiscope.drops.DropBook;
 import com.drehverschluss.lexiscope.drops.Drops;
+import com.drehverschluss.lexiscope.learn.Adjustment;
 import com.drehverschluss.lexiscope.learn.BossBarWatch;
 import com.drehverschluss.lexiscope.learn.Encounters;
 import com.drehverschluss.lexiscope.learn.WorldKnowledge;
@@ -20,7 +22,9 @@ import com.drehverschluss.lexiscope.network.MobRequest;
 import com.drehverschluss.lexiscope.network.TableRequest;
 import com.drehverschluss.lexiscope.network.TableView;
 import com.drehverschluss.lexiscope.places.Here;
+import com.drehverschluss.lexiscope.places.Homes;
 import com.drehverschluss.lexiscope.places.PlaceIndex;
+import com.drehverschluss.lexiscope.places.Spot;
 import com.drehverschluss.lexiscope.places.TemplateSearch;
 import com.drehverschluss.lexiscope.platform.Services;
 import com.drehverschluss.lexiscope.progress.MobProgress;
@@ -28,6 +32,7 @@ import com.drehverschluss.lexiscope.progress.Progress;
 import com.drehverschluss.lexiscope.progress.Tracker;
 import com.drehverschluss.lexiscope.strength.Strength;
 import com.drehverschluss.lexiscope.strength.StrengthCalculator;
+import com.drehverschluss.lexiscope.strength.StrengthSources;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,8 +65,12 @@ public final class CodexServer {
     private final Encounters encounters;
     private final Progress progress;
     private final Tracker tracker;
-    /** As calculated, without anything learned. Bosses are equally strong everywhere. */
-    private final Map<EntityType<?>, Optional<Strength>> bosses = new HashMap<>();
+    /** A boss has the values of its own place, wherever somebody asks for them. */
+    private final Map<EntityType<?>, Homes> homes = new HashMap<>();
+    /** The highest one before anybody is there, for the order of the list. */
+    private final Map<EntityType<?>, Integer> levels = new HashMap<>();
+    /** See {@link StrengthSources#state}. */
+    private String calculation = "";
     private Map<ResourceLocation, Set<ResourceLocation>> structures = Map.of();
     private Codex codex;
     private PlaceIndex places = PlaceIndex.EMPTY;
@@ -105,24 +114,37 @@ public final class CodexServer {
 
     private void build() {
         long start = System.nanoTime();
-        ServerLevel level = server.overworld();
-        codex = Codex.build(level, knowledge.bosses());
-        bosses.clear();
-        codex.mobs().stream().filter(CodexMob::isBoss).forEach(boss -> bosses.put(boss.type(), StrengthCalculator.calculate(boss, level, level.getSharedSpawnPos(), null)));
+        codex = Codex.build(server.overworld(), knowledge.bosses());
         buildPlaces();
         drops = new DropBook(server, codex);
         told.clear();
-        Constants.LOG.info("Lexiscope: {} bosses and {} mobs in {} ms", bosses.size(), codex.mobs().size() - bosses.size(), (System.nanoTime() - start) / 1_000_000);
+        Constants.LOG.info("Lexiscope: {} bosses and {} mobs in {} ms", homes.size(), codex.mobs().size() - homes.size(), (System.nanoTime() - start) / 1_000_000);
     }
 
     private void buildPlaces() {
         places = PlaceIndex.build(server, structures, knowledge.places());
+        buildBosses();
         buildList();
+    }
+
+    private void buildBosses() {
+        homes.clear();
+        levels.clear();
+        codex.mobs().stream().filter(CodexMob::isBoss).forEach(boss -> {
+            Mob mob = Codex.create(boss.type(), server.overworld());
+            if (mob == null) return;
+            homes.put(boss.type(), Homes.of(server, boss, places.of(boss.id()), spots -> StrengthSources.different(mob, spots)));
+            Codex.discard(mob);
+            // Everything once now: a connection that does not work is noticed here and not when the first player asks.
+            calculated(boss, server.overworld(), server.overworld().getSharedSpawnPos(), null, Adjustment.NONE).flatMap(Strength::level).ifPresent(level -> levels.put(boss.type(), (int) Math.round(level.max())));
+        });
+        calculation = StrengthSources.state();
+        if (knowledge.calculatedWith(calculation)) Constants.LOG.info("Lexiscope: the values of mobs are calculated in another way than before, so their real values are learned again");
     }
 
     private void buildList() {
         byKills = Services.PLATFORM.mobsByKills();
-        list = CodexList.of(codex, places, boss -> bosses.getOrDefault(boss.type(), Optional.empty()).flatMap(Strength::level).map(level -> (int) Math.round(level.max())).orElse(0), byKills);
+        list = CodexList.of(codex, places, boss -> levels.getOrDefault(boss.type(), 0), byKills);
     }
 
     private void search() {
@@ -190,7 +212,9 @@ public final class CodexServer {
 
     /** Somebody may have changed them while the server runs, with the command or in the file. */
     public void checkSettings() {
-        if (byKills == Services.PLATFORM.mobsByKills()) return;
+        boolean isNew = !StrengthSources.state().equals(calculation);
+        if (byKills == Services.PLATFORM.mobsByKills() && !isNew) return;
+        if (isNew) buildBosses();
         buildList();
         sendList();
     }
@@ -279,7 +303,9 @@ public final class CodexServer {
         return codex.get(request.mob()).map(mob -> {
             int open = open(player, mob, request.all());
             boolean hasStrength = mob.special().isEmpty() && open >= Steps.STRENGTH;
-            return new MobDetails(request.mob(), hasStrength ? strength(mob, player.serverLevel(), player.blockPosition(), player) : Optional.empty(),
+            Optional<Strength> strength = hasStrength ? strength(mob, player.serverLevel(), player.blockPosition(), player) : Optional.empty();
+            return new MobDetails(request.mob(), strength, mob.isBoss() || strength.isEmpty() || strength.get().sources().isEmpty() ? Optional.empty() : Optional.of(Here.of(player, mob.type()).view()),
+                    open >= Steps.STRENGTH ? mob.special().flatMap(special -> special.file().content().marker()).flatMap(GroupFiles.Marker::persistentData).map(marker -> StrengthSources.extras(marker, player)).orElse(List.of()) : List.of(),
                     MobDetails.Places.of(places.of(mob.id()), mob.special().isEmpty() && isSearching()), progress.view(player.getUUID(), mob.id()), open);
         });
     }
@@ -290,7 +316,7 @@ public final class CodexServer {
     private void met(Mob mob, ServerPlayer player) {
         if (!encounters.isNew(mob)) return;
         codex.get(mob.getType()).ifPresent(entry -> {
-            calculated(entry, player.serverLevel(), mob.blockPosition(), player).ifPresent(strength -> encounters.compare(entry, mob, strength));
+            StrengthCalculator.plain(entry, Spot.at(player.serverLevel(), mob.blockPosition()), player).ifPresent(strength -> encounters.compare(entry, mob, strength));
             // While the search is running, somebody else may still know it.
             if (entry.isBoss() && !isSearching() && places.of(entry.id()).isEmpty()) Encounters.structureAt(mob).ifPresent(place -> {
                 knowledge.learnPlace(entry.id(), place);
@@ -300,15 +326,16 @@ public final class CodexServer {
         });
     }
 
-    private Optional<Strength> calculated(CodexMob mob, ServerLevel level, BlockPos place, @Nullable ServerPlayer player) {
-        return mob.isBoss() ? bosses.getOrDefault(mob.type(), Optional.empty()) : StrengthCalculator.calculate(mob, level, place, player);
+    private Optional<Strength> calculated(CodexMob mob, ServerLevel level, BlockPos place, @Nullable ServerPlayer player, Adjustment learned) {
+        Homes home = homes.get(mob.type());
+        return StrengthCalculator.calculate(mob, home == null ? List.of(Spot.at(level, place)) : home.spots(server, player), player, learned);
     }
 
     // ------------------------------------------------------------ asking
 
-    /** Bosses are equally strong everywhere, a normal mob is calculated for the place. */
+    /** A boss for its own place, a normal mob for the given one. Both for the World Tier of the player and as many players as there are now. */
     public Optional<Strength> strength(CodexMob mob, ServerLevel level, BlockPos place, @Nullable ServerPlayer player) {
-        return calculated(mob, level, place, player).map(knowledge.adjustment(mob.id())::apply);
+        return calculated(mob, level, place, player, knowledge.adjustment(mob.id()));
     }
 
     public Codex codex() {

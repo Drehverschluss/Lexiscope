@@ -1,0 +1,22 @@
+{
+  "entity": "alexsmobs:void_worm",
+  "dimension": "minecraft:the_end",
+  "attack": [
+    "melee",
+    "ranged"
+  ],
+  "hits": [
+    {
+      "times": 0,
+      "plus": {
+        "min": 8,
+        "max": 16
+      }
+    }
+  ],
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
+}

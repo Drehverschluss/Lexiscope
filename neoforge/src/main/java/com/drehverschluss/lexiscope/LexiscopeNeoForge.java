@@ -2,6 +2,7 @@ package com.drehverschluss.lexiscope;
 
 import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.client.ClientDrops;
+import com.drehverschluss.lexiscope.compat.Connections;
 import com.drehverschluss.lexiscope.data.DropFiles;
 import com.drehverschluss.lexiscope.data.EntryFiles;
 import com.drehverschluss.lexiscope.data.GroupFiles;
@@ -69,6 +70,7 @@ public class LexiscopeNeoForge {
             event.addListener(new StepFiles());
         });
         DropSources.add(new AddedTables());
+        Connections.connect();
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> CodexServer.of(event.getServer()));
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> CodexServer.stopped());
         // For one player who joins, or without a player after /reload, when files and tags are in place.

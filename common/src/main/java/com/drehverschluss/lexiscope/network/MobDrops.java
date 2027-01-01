@@ -131,7 +131,7 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
             to.writeByte(row.part);
         }
         to.writeVarInt(open);
-        to.writeOptional(here, Here.View.STREAM_CODEC);
+        to.writeOptional(here, (out, one) -> Here.View.STREAM_CODEC.encode(to, one));
     }
 
     private static MobDrops read(RegistryFriendlyByteBuf from) {
@@ -148,7 +148,7 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
         List<Row> rows = new ArrayList<>();
         for (int left = from.readVarInt(); left > 0; left--) rows.add(new Row(from.readUtf(), ItemStack.OPTIONAL_STREAM_CODEC.decode(from), from.readUtf(), chance(from), from.readVarInt(), from.readVarInt(), from.readVarInt(),
                 from.readOptional(Why.STREAM_CODEC), from.readByte()));
-        return new MobDrops(mob, ready, all, part, parts, List.copyOf(lines), List.copyOf(rows), from.readVarInt(), from.readOptional(Here.View.STREAM_CODEC));
+        return new MobDrops(mob, ready, all, part, parts, List.copyOf(lines), List.copyOf(rows), from.readVarInt(), from.readOptional(in -> Here.View.STREAM_CODEC.decode(from)));
     }
 
     @Override

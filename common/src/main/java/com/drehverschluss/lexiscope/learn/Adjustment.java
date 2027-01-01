@@ -1,13 +1,17 @@
 package com.drehverschluss.lexiscope.learn;
 
 import com.drehverschluss.lexiscope.data.Range;
-import com.drehverschluss.lexiscope.strength.Strength;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 
 /** How much a real mob differs from the calculation. A ratio and not the number, so it still fits at another place or level. */
 public record Adjustment(Change health, Change armor, Change toughness, Change attack) {
@@ -25,19 +29,25 @@ public record Adjustment(Change health, Change armor, Change toughness, Change a
             return nearest > 0 ? new Change(real / nearest, 0) : new Change(1, real);
         }
 
-        Range apply(Range range) {
-            return equals(NONE) ? range : range.map(value -> value * factor + plus);
-        }
-
         private boolean isLike(Change other) {
             return Math.abs(factor - other.factor) <= 0.05 * factor && Math.abs(plus - other.plus) <= 0.05 * Math.max(1, plus);
         }
     }
 
-    public Strength apply(Strength strength) {
-        if (equals(NONE)) return strength;
-        return new Strength(health.apply(strength.health()), armor.apply(strength.armor()), toughness.apply(strength.toughness()), strength.attackKinds(), strength.attack().map(attack::apply),
-                strength.level(), strength.perPlayer(), strength.sources(), true);
+    /**
+     * Makes a mob that only exists in memory as strong as the real ones were. Before any bonus is added: what nobody knows usually changes the own values of a mob, and
+     * the bonuses then count from there.
+     */
+    public void apply(Mob mob) {
+        apply(mob, Attributes.MAX_HEALTH, health);
+        apply(mob, Attributes.ARMOR, armor);
+        apply(mob, Attributes.ARMOR_TOUGHNESS, toughness);
+        apply(mob, Attributes.ATTACK_DAMAGE, attack);
+    }
+
+    private static void apply(Mob mob, Holder<Attribute> attribute, Change change) {
+        AttributeInstance instance = mob.getAttributes().hasAttribute(attribute) ? mob.getAttribute(attribute) : null;
+        if (instance != null && !change.equals(Change.NONE)) instance.setBaseValue(instance.getBaseValue() * change.factor + change.plus);
     }
 
     boolean isLike(Adjustment other) {

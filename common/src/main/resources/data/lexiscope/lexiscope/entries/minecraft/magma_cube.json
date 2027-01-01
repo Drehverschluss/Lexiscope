@@ -8,10 +8,16 @@
     "armor": {
       "min": 3,
       "max": 12
-    },
-    "attack_damage": {
-      "min": 3,
-      "max": 6
     }
-  }
+  },
+  "hits": [
+    {
+      "attack_damage": 1,
+      "plus": 2
+    },
+    {
+      "attack_damage": 4,
+      "plus": 2
+    }
+  ]
 }
