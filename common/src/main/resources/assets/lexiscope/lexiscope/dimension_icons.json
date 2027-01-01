@@ -1,0 +1,5 @@
+{
+  "minecraft:overworld": "minecraft:grass_block",
+  "minecraft:the_nether": "minecraft:netherrack",
+  "minecraft:the_end": "minecraft:end_stone"
+}

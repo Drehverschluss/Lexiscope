@@ -94,7 +94,7 @@ public final class CodexServer {
 
     private void buildPlaces() {
         places = PlaceIndex.build(server, structures, knowledge.places());
-        list = CodexList.of(codex, places);
+        list = CodexList.of(codex, places, boss -> bosses.getOrDefault(boss.type(), Optional.empty()).flatMap(Strength::level).map(level -> (int) Math.round(level.max())).orElse(0));
     }
 
     private void search() {

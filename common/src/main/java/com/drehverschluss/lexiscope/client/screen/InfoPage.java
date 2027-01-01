@@ -1,0 +1,142 @@
+package com.drehverschluss.lexiscope.client.screen;
+
+import com.drehverschluss.lexiscope.client.ScreenTexts;
+import com.drehverschluss.lexiscope.client.style.StyleColor;
+import com.drehverschluss.lexiscope.data.AttackKind;
+import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.network.CodexList.Line;
+import com.drehverschluss.lexiscope.network.MobDetails;
+import com.drehverschluss.lexiscope.strength.Strength;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.Difficulty;
+
+/** The tab "Info": strength, location, how to fight it. Written anew in every picture, from top to bottom. */
+final class InfoPage {
+    /** A value with its name, and what the mouse shows. */
+    private record Value(String name, String value, List<Component> hover) {}
+
+    private final Canvas canvas;
+    private final Canvas.Rect body;
+    private final Locale locale;
+    private final Difficulty difficulty;
+    private final int small;
+
+    InfoPage(Canvas canvas, Canvas.Rect body, Minecraft minecraft) {
+        this.canvas = canvas;
+        this.body = body;
+        locale = ScreenTexts.locale(minecraft.getLanguageManager().getSelected());
+        difficulty = minecraft.level == null ? Difficulty.NORMAL : minecraft.level.getDifficulty();
+        small = canvas.small;
+    }
+
+    /**
+     * @param isLate nothing has come from the server for a while, so say that it is missing
+     * @return the place below the last line
+     */
+    int draw(Line boss, Optional<MobDetails> details, int y, boolean isLate) {
+        if (details.isPresent()) {
+            y = strength(details.get().strength(), y) + canvas.size(14);
+            y = location(details.get().places(), y) + canvas.size(14);
+        } else if (isLate) y = canvas.paragraph(ScreenTexts.text("waiting"), body.x(), y, body.width(), small, StyleColor.PAGE_NOTE) + canvas.size(14);
+        Optional<String> fight = ScreenTexts.fight(boss.type());
+        if (fight.isEmpty() || details.isEmpty() && !isLate) return y - canvas.size(14);
+        return canvas.paragraph(fight.get(), body.x(), head("fight", y), body.width(), small, StyleColor.PAGE_BODY);
+    }
+
+    private int head(String key, int y) {
+        String text = ScreenTexts.text(key);
+        int dot = canvas.largest(text, body.width(), canvas.medium);
+        canvas.text(text, body.x(), y, dot, StyleColor.PAGE_TEXT);
+        return y + Canvas.capitals(dot) + canvas.size(canvas.small < canvas.scale ? 17 : 10);
+    }
+
+    private int note(String text, List<Component> hover, int y) {
+        int end = canvas.paragraph(text, body.x(), y, body.width(), small, StyleColor.PAGE_NOTE);
+        hover(new Canvas.Rect(body.x(), y, body.width(), end - y), hover);
+        return end;
+    }
+
+    /** Not for lines that are scrolled away. */
+    private void hover(Canvas.Rect place, List<Component> lines) {
+        if (canvas.isOver(body)) canvas.tip(place, lines);
+    }
+
+    // ------------------------------------------------------------ strength
+
+    private int strength(Optional<Strength> known, int y) {
+        y = head("strength", y);
+        if (known.isEmpty()) return note(ScreenTexts.text("no_values"), List.of(), y);
+        Strength strength = known.get();
+        List<Value> values = new ArrayList<>();
+        strength.level().ifPresent(level -> values.add(new Value(ScreenTexts.text("level"), ScreenTexts.range(level, locale), List.of())));
+        values.add(new Value(ScreenTexts.text("health"), ScreenTexts.range(strength.health(), locale), List.of()));
+        values.add(new Value(ScreenTexts.text("armor"), ScreenTexts.range(strength.armor(), locale),
+                strength.toughness().max() > 0 ? List.of(Component.translatable("lexiscope.screen.armor.hover", ScreenTexts.range(strength.toughness(), locale))) : List.of()));
+        values.add(attack(strength));
+        y = grid(values, y);
+        // Does not depend on the columns above, it can be long.
+        String kinds = ScreenTexts.attacks(strength.attackKinds()), name = ScreenTexts.text("combat");
+        canvas.text(name, body.x(), y, small, StyleColor.PAGE_NOTE);
+        int x = canvas.width(name, small) + 6 * small;
+        y = canvas.paragraph(kinds, body.x() + x, y, body.width() - x, small, StyleColor.PAGE_TEXT) + small;
+        if (strength.perPlayer().isPresent()) {
+            var more = strength.perPlayer().get();
+            y = note(ScreenTexts.text("per_player", ScreenTexts.number(more.health(), locale), ScreenTexts.number(more.attack() * 100, locale), more.mostPlayers()), List.of(), y);
+        }
+        return strength.adjusted() ? note(ScreenTexts.text("adjusted"), List.of(Component.translatable("lexiscope.screen.adjusted.hover")), y) : y;
+    }
+
+    /** The number is what a player really loses, so it follows the difficulty. */
+    private Value attack(Strength strength) {
+        Optional<Range> damage = strength.attackOnPlayers(difficulty);
+        String name = ScreenTexts.text("attack");
+        if (damage.isEmpty()) return new Value(name, "–", why(strength.attackKinds()));
+        List<Component> hover = new ArrayList<>();
+        hover.add(Component.translatable("lexiscope.screen.attack.hover", difficulty.getDisplayName()));
+        if (strength.attackKinds().contains(AttackKind.MELEE) && strength.attackKinds().size() > 1) hover.add(Component.translatable("lexiscope.screen.attack.hover.melee"));
+        return new Value(name, ScreenTexts.range(damage.get(), locale), hover);
+    }
+
+    /** A dash needs a reason. */
+    private static List<Component> why(List<AttackKind> kinds) {
+        List<Component> lines = new ArrayList<>();
+        if (!kinds.contains(AttackKind.NONE)) lines.add(Component.translatable("lexiscope.screen.attack.hover.none"));
+        kinds.forEach(kind -> lines.add(Component.translatable("lexiscope.screen.attack.hover.none." + kind.getSerializedName())));
+        return lines;
+    }
+
+    /** Two columns, or one if something does not fit. */
+    private int grid(List<Value> values, int y) {
+        int gap = canvas.size(12), half = (body.width() - gap) / 2, space = 6 * small, line = canvas.line() + 3 * small;
+        int[] names = new int[2];
+        int most = 0;
+        for (int i = 0; i < values.size(); i++) names[i % 2] = Math.max(names[i % 2], canvas.width(values.get(i).name, small));
+        for (int i = 0; i < values.size(); i++) most = Math.max(most, names[i % 2] + space + canvas.width(values.get(i).value, small) - small);
+        int columns = most <= half ? 2 : 1, widest = Math.max(names[0], names[1]);
+        for (int i = 0; i < values.size(); i++) {
+            Value value = values.get(i);
+            int column = i % columns, x = body.x() + column * (half + gap), top = y + i / columns * line;
+            canvas.text(value.name, x, top, small, StyleColor.PAGE_NOTE);
+            canvas.text(value.value, x + (columns == 2 ? names[column] : widest) + space, top, small, StyleColor.PAGE_TEXT);
+            hover(new Canvas.Rect(x, top - 2 * small, columns == 2 ? half : body.width(), line), value.hover);
+        }
+        return y + (values.size() + columns - 1) / columns * line;
+    }
+
+    // ------------------------------------------------------------ location
+
+    private int location(MobDetails.Places places, int y) {
+        y = head("location", y);
+        for (ScreenTexts.PlaceLine line : ScreenTexts.places(places)) {
+            int end = canvas.paragraph(line.text(), body.x(), y, body.width(), small, line.main() ? StyleColor.PAGE_TEXT : StyleColor.PAGE_NOTE) + small;
+            hover(new Canvas.Rect(body.x(), y, body.width(), end - y), line.hover().stream().<Component>map(Component::literal).toList());
+            y = end;
+        }
+        return y;
+    }
+}

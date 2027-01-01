@@ -99,6 +99,7 @@ public final class TestList {
         PlaceTests.register();
         ProgressTests.register();
         LearnTests.register();
+        ScreenTests.register();
         return TESTS;
     }
 
@@ -341,7 +342,7 @@ public final class TestList {
 
     // ------------------------------------------------------------ network
 
-    private static <T> T overTheWire(GameTestHelper helper, StreamCodec<? super RegistryFriendlyByteBuf, T> codec, T packet, int most) {
+    static <T> T overTheWire(GameTestHelper helper, StreamCodec<? super RegistryFriendlyByteBuf, T> codec, T packet, int most) {
         RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), helper.getLevel().registryAccess(), ConnectionType.NEOFORGE);
         codec.encode(buffer, packet);
         int size = buffer.readableBytes();
