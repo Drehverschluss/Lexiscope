@@ -4,5 +4,12 @@
   "attack": "magic",
   "base_attributes": {
     "attack_damage": 8
-  }
+  },
+  "locations": [
+    {
+      "type": "structure",
+      "id": "minecraft:monument",
+      "dimension": "minecraft:overworld"
+    }
+  ]
 }

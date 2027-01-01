@@ -1,5 +1,10 @@
 {
   "entity": "minecraft:wither",
   "dimension": "minecraft:the_nether",
-  "attack": "ranged"
+  "attack": "ranged",
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
 }

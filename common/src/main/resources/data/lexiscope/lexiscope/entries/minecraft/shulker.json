@@ -1,4 +1,11 @@
 {
   "entity": "minecraft:shulker",
-  "attack": "ranged"
+  "attack": "ranged",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "minecraft:end_city",
+      "dimension": "minecraft:the_end"
+    }
+  ]
 }

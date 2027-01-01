@@ -1,4 +1,7 @@
 {
   "entity": "minecraft:blaze",
-  "attack": "ranged"
+  "attack": [
+    "melee",
+    "ranged"
+  ]
 }

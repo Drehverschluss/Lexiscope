@@ -2,5 +2,15 @@
   "entity": "minecraft:vindicator",
   "base_attributes": {
     "attack_damage": 13
-  }
+  },
+  "locations": [
+    {
+      "type": "structure",
+      "id": "minecraft:mansion",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "summoned"
+    }
+  ]
 }

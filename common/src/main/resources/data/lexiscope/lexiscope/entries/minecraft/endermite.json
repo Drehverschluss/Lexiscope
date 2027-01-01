@@ -1,0 +1,8 @@
+{
+  "entity": "minecraft:endermite",
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
+}

@@ -1,4 +1,20 @@
 {
   "entity": "minecraft:warden",
-  "dimension": "minecraft:overworld"
+  "dimension": "minecraft:overworld",
+  "attack": [
+    "melee",
+    "ranged"
+  ],
+  "locations": [
+    {
+      "type": "biome",
+      "id": "minecraft:deep_dark",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "structure",
+      "id": "minecraft:ancient_city",
+      "dimension": "minecraft:overworld"
+    }
+  ]
 }

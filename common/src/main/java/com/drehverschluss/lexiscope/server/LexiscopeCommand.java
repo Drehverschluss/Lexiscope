@@ -3,33 +3,48 @@ package com.drehverschluss.lexiscope.server;
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
+import com.drehverschluss.lexiscope.data.AttackKind;
+import com.drehverschluss.lexiscope.data.MobEntry;
 import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.places.PlaceIndex;
+import com.drehverschluss.lexiscope.places.PlaceOrigin;
+import com.drehverschluss.lexiscope.progress.MobProgress;
 import com.drehverschluss.lexiscope.strength.Strength;
+import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 
-/** {@code /lexiscope list [bosses|mobs]} and {@code /lexiscope info <mob>} for operators. */
+/** {@code /lexiscope list [bosses|mobs]}, {@code /lexiscope info <mob>} and {@code /lexiscope progress reset <player> [mob]} for operators. */
 public final class LexiscopeCommand {
     /** A longer list goes into a file, the chat only shows the beginning. */
     private static final int MOST_LINES = 20;
+    private static final int MOST_PLACES = 8;
 
     private LexiscopeCommand() {}
 
@@ -39,12 +54,28 @@ public final class LexiscopeCommand {
                         .then(Commands.literal("bosses").executes(command -> list(command.getSource(), "bosses")))
                         .then(Commands.literal("mobs").executes(command -> list(command.getSource(), "mobs"))))
                 .then(Commands.literal("info").then(Commands.argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
-                        .suggests((command, builder) -> SharedSuggestionProvider.suggestResource(CodexServer.codex(command.getSource().getServer()).mobs().stream().map(CodexMob::id), builder))
-                        .executes(command -> info(command.getSource(), ResourceArgument.getResource(command, "mob", Registries.ENTITY_TYPE).value())))));
+                        .suggests(LexiscopeCommand::suggest)
+                        .executes(command -> info(command.getSource(), ResourceArgument.getResource(command, "mob", Registries.ENTITY_TYPE).value()))))
+                .then(Commands.literal("progress").then(Commands.literal("reset").then(Commands.argument("player", GameProfileArgument.gameProfile())
+                        .executes(command -> reset(command.getSource(), GameProfileArgument.getGameProfiles(command, "player"), null))
+                        .then(Commands.argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE)).suggests(LexiscopeCommand::suggest)
+                                .executes(command -> reset(command.getSource(), GameProfileArgument.getGameProfiles(command, "player"), ResourceArgument.getResource(command, "mob", Registries.ENTITY_TYPE).value())))))));
+    }
+
+    private static CompletableFuture<Suggestions> suggest(CommandContext<CommandSourceStack> command, SuggestionsBuilder builder) {
+        return SharedSuggestionProvider.suggestResource(CodexServer.of(command.getSource().getServer()).codex().mobs().stream().map(CodexMob::id), builder);
+    }
+
+    private static int reset(CommandSourceStack source, Collection<GameProfile> players, @Nullable EntityType<?> mob) {
+        for (GameProfile player : players) {
+            CodexServer.of(source.getServer()).tracker().reset(player.getId(), mob == null ? null : EntityType.getKey(mob));
+            say(source, mob == null ? ServerTexts.of("reset.all", player.getName()) : ServerTexts.of("reset.mob", player.getName(), ServerTexts.name(mob)));
+        }
+        return players.size();
     }
 
     private static int list(CommandSourceStack source, String which) {
-        List<CodexMob> mobs = CodexServer.codex(source.getServer()).mobs().stream().filter(mob -> which.equals("all") || mob.isBoss() == which.equals("bosses")).toList();
+        List<CodexMob> mobs = CodexServer.of(source.getServer()).codex().mobs().stream().filter(mob -> which.equals("all") || mob.isBoss() == which.equals("bosses")).toList();
         long bosses = mobs.stream().filter(CodexMob::isBoss).count();
         Component count = switch (which) {
             case "bosses" -> ServerTexts.of("list.bosses", bosses);
@@ -80,13 +111,14 @@ public final class LexiscopeCommand {
     /** Everything about every mob, for pack makers. Always English. */
     private static String table(CommandSourceStack source, List<CodexMob> mobs) {
         List<String[]> rows = new ArrayList<>();
-        rows.add(new String[] {"id", "name", "mod", "group", "tier", "found by", "health", "armor", "toughness", "attack", "attack kind", "level", "files"});
+        rows.add(new String[] {"id", "name", "mod", "group", "tier", "found by", "health", "armor", "toughness", "attack", "attack kind", "level", "files", "places from", "places"});
         for (CodexMob mob : mobs) {
             Optional<Strength> strength = strength(source, mob);
             rows.add(new String[] {mob.id().toString(), ServerTexts.name(mob.type()).getString(), mob.modName(), mob.isBoss() ? mob.miniboss() ? "miniboss" : "boss" : lower(mob.kind()),
                     mob.tier() > 0 ? String.valueOf(mob.tier()) : "-", lower(mob.foundBy()), text(strength.map(Strength::health)), text(strength.map(Strength::armor)),
-                    text(strength.map(Strength::toughness)), text(strength.flatMap(Strength::attack)), strength.map(one -> lower(one.attackKind())).orElse("-"),
-                    text(strength.flatMap(Strength::level)), mob.files().map(files -> files.files().stream().map(ResourceLocation::toString).collect(Collectors.joining(", "))).orElse("-")});
+                    text(strength.map(Strength::toughness)), text(strength.flatMap(Strength::attack)), strength.map(one -> one.attackKinds().stream().map(LexiscopeCommand::lower).collect(Collectors.joining(" + "))).orElse("-"),
+                    text(strength.flatMap(Strength::level)), mob.files().map(files -> files.files().stream().map(ResourceLocation::toString).collect(Collectors.joining(", "))).orElse("-"),
+                    CodexServer.of(source.getServer()).places().of(mob.id()).map(known -> lower(known.origin())).orElse("-"), CodexServer.of(source.getServer()).places().of(mob.id()).map(LexiscopeCommand::places).orElse("-")});
         }
         int[] widths = new int[rows.get(0).length];
         for (String[] row : rows) for (int i = 0; i < row.length; i++) widths[i] = Math.max(widths[i], row[i].length());
@@ -99,12 +131,17 @@ public final class LexiscopeCommand {
         return text.toString();
     }
 
+    private static String places(PlaceIndex.Known known) {
+        return known.places().isEmpty() ? "nowhere" : known.places().stream().map(place -> lower(place.type()) + place.id().map(id -> " " + id).orElse("") + place.dimension().map(id -> " in " + id).orElse("")).collect(Collectors.joining(", "));
+    }
+
     private static String text(Optional<Range> range) {
         return range.map(Range::toString).orElse("-");
     }
 
     private static int info(CommandSourceStack source, EntityType<?> type) {
-        Codex codex = CodexServer.codex(source.getServer());
+        CodexServer server = CodexServer.of(source.getServer());
+        Codex codex = server.codex();
         Optional<CodexMob> found = codex.get(type);
         if (found.isEmpty()) {
             source.sendFailure(ServerTexts.of(codex.isHidden(type) ? "info.hidden" : "info.unknown", ServerTexts.name(type)));
@@ -116,17 +153,22 @@ public final class LexiscopeCommand {
         say(source, ServerTexts.of("info.group", group(mob), ServerTexts.of("found." + lower(mob.foundBy()))));
         mob.files().flatMap(files -> files.entry().dimension()).ifPresent(dimension -> say(source, ServerTexts.of("info.dimension", dimension.toString())));
         Optional<Strength> strength = strength(source, mob);
-        if (strength.isEmpty()) {
-            say(source, ServerTexts.of("info.no_values"));
-            return 1;
-        }
-        Strength values = strength.get();
+        if (strength.isEmpty()) say(source, ServerTexts.of("info.no_values"));
+        else values(source, mob, strength.get());
+        where(source, server, mob);
+        if (source.getPlayer() != null) progress(source, mob, server.progress(source.getPlayer().getUUID(), mob.id()));
+        return 1;
+    }
+
+    private static void values(CommandSourceStack source, CodexMob mob, Strength values) {
         values.level().ifPresent(level -> say(source, ServerTexts.of("info.level", level.toString())));
         say(source, ServerTexts.of("info.defence", values.health().toString(), values.armor().toString(), values.toughness().toString()));
-        Component kind = ServerTexts.of("attack." + values.attackKind().getSerializedName());
+        boolean both = values.attackKinds().contains(AttackKind.MELEE) && values.attackKinds().size() > 1;
+        MutableComponent kind = Component.empty();
+        values.attackKinds().stream().filter(one -> !both || one != AttackKind.MELEE).forEach(one -> kind.append(kind.getSiblings().isEmpty() ? "" : ", ").append(ServerTexts.of("attack." + one.getSerializedName())));
         if (values.attack().isEmpty()) say(source, ServerTexts.of("info.no_attack", kind));
         else {
-            say(source, ServerTexts.of("info.attack", values.attack().get().toString(), kind));
+            say(source, ServerTexts.of(both ? "info.attack.both" : "info.attack", values.attack().get().toString(), kind));
             values.attackOnPlayers(source.getLevel().getDifficulty()).filter(now -> !now.equals(values.attack().get()))
                     .ifPresent(now -> say(source, ServerTexts.of("info.attack.now", now.toString(), source.getLevel().getDifficulty().getDisplayName())));
         }
@@ -134,11 +176,41 @@ public final class LexiscopeCommand {
         mob.files().ifPresent(files -> say(source, ServerTexts.of("info.files", files.files().stream().map(ResourceLocation::toString).collect(Collectors.joining(", ")),
                 files.entry().baseAttributes().isEmpty() ? "-" : files.entry().baseAttributes().keySet().stream().map(ResourceLocation::getPath).sorted().collect(Collectors.joining(", ")))));
         if (!values.sources().isEmpty()) say(source, ServerTexts.of("info.sources", String.join(", ", values.sources())));
-        return 1;
+        if (values.adjusted()) say(source, ServerTexts.of("info.adjusted"));
+    }
+
+    private static void where(CommandSourceStack source, CodexServer server, CodexMob mob) {
+        Optional<PlaceIndex.Known> known = server.places().of(mob.id());
+        if (known.isEmpty()) say(source, ServerTexts.of("info.place.unknown"));
+        else {
+            say(source, ServerTexts.of("info.places", ServerTexts.of("origin." + lower(known.get().origin()))));
+            if (known.get().places().isEmpty()) say(source, Component.literal("- ").append(ServerTexts.of("place.nowhere")));
+            known.get().places().stream().limit(MOST_PLACES).forEach(place -> say(source, Component.literal("- ").append(place(place, known.get().origin()))));
+            if (known.get().places().size() > MOST_PLACES) say(source, ServerTexts.of("place.more", known.get().places().size() - MOST_PLACES));
+        }
+        if (server.isSearching()) say(source, ServerTexts.of("info.place.searching"));
+    }
+
+    private static Component place(MobEntry.Place place, PlaceOrigin origin) {
+        String dimension = place.dimension().map(ResourceLocation::toString).orElse("");
+        return switch (place.type()) {
+            case SUMMONED -> ServerTexts.of("place.summoned");
+            case NATURAL -> dimension.isEmpty() ? ServerTexts.of("place.natural") : ServerTexts.of(origin == PlaceOrigin.FOUND ? "place.almost_everywhere" : "place.natural.in", dimension);
+            case STRUCTURE, BIOME -> ServerTexts.of("place." + lower(place.type()) + (dimension.isEmpty() ? "" : ".in"), place.id().map(ResourceLocation::toString).orElse("?"), dimension);
+        };
+    }
+
+    private static void progress(CommandSourceStack source, CodexMob mob, MobProgress.View progress) {
+        if (!mob.isBoss()) say(source, ServerTexts.of("info.progress.mob", progress.kills(), progress.deaths()));
+        else if (!progress.met()) say(source, ServerTexts.of("info.progress.none"));
+        else {
+            say(source, ServerTexts.of("info.progress.boss", progress.kills(), progress.deaths()));
+            if (progress.best() < 1) say(source, ServerTexts.of("info.progress.best", Math.max(1, Math.round(progress.best() * 100)) + " %"));
+        }
     }
 
     private static Optional<Strength> strength(CommandSourceStack source, CodexMob mob) {
-        return CodexServer.strength(mob, source.getLevel(), BlockPos.containing(source.getPosition()), source.getPlayer());
+        return CodexServer.of(source.getServer()).strength(mob, source.getLevel(), BlockPos.containing(source.getPosition()), source.getPlayer());
     }
 
     private static String lower(Enum<?> value) {

@@ -1,0 +1,9 @@
+{
+  "entity": "minecraft:wandering_trader",
+  "locations": [
+    {
+      "type": "natural",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

@@ -10,7 +10,7 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue">
 </p>
 
-> **Work in progress.** Lexiscope is in early development. The server already finds all bosses and mobs and knows how strong they are, and operators can look at that with a command. There is no screen yet. Everything marked as *planned* below describes where I am taking it, not what it does today.
+> **Work in progress.** Lexiscope is in early development. The server already finds all bosses and mobs, knows how strong they are and where to find them, and counts the progress of every player. Operators can look at that with a command. There is no screen yet. Everything marked as *planned* below describes where I am taking it, not what it does today.
 
 Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game codex for every boss and mob. One screen shows how strong they are, where to find them, what they drop and how far you have come, and modded mobs show up on their own.
 
@@ -24,12 +24,15 @@ Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game
 
 ## How it works
 
-- **Found automatically:** Lexiscope goes through every mob in the game, including those from other mods. There is no fixed list of supported mods. A mob is a boss if it has a tag (`c:bosses` or one of Lexiscope) or if its class has a boss bar. A class that more than 5 kinds of mobs share doesn't count, because some mods give every mob a boss bar. All other mobs are sorted into hostile, animals and water.
+- **Found automatically:** Lexiscope goes through every mob in the game, including those from other mods. There is no fixed list of supported mods. A mob is a boss if it has a tag (`c:bosses` or one of Lexiscope) if its class has a boss bar, or if its boss bar shows up in a fight. A class that more than 5 kinds of mobs share doesn't count, because some mods give every mob a boss bar. All other mobs are sorted into hostile, animals and water.
 - **Real values:** the server creates a mob in memory only, reads its health, armor and damage, and throws it away again. It never appears in your world. Bosses are read at the start and after `/reload`, a normal mob when somebody asks for it, for the place they are in.
-- **Ranges instead of wrong numbers:** some values are only rolled when a mob appears, like the size of a slime or the health of a horse. Lexiscope ships small files for these vanilla mobs and shows a range. Mobs that don't use their attack damage, like creepers or skeletons, show how they fight instead.
+- **Ranges instead of wrong numbers:** some values are only rolled when a mob appears, like the size of a slime or the health of a horse. Lexiscope ships small files for these vanilla mobs and shows a range. Mobs that don't use their attack damage, like creepers or skeletons, show how they fight instead. Mobs that do both, like blazes, show both.
+- **Learns from real fights:** other mods can make a mob stronger at the moment it appears. When you fight it, Lexiscope compares the real mob with its calculation and remembers the ratio. Potion effects, enchantments and worn armor don't count. A boss is adjusted after one meeting, a normal mob only if three of them agree. With other mods or data packs the values are learned again.
+- **Where to find them:** first the files of data packs, then those of Lexiscope for vanilla mobs that appear by code, then the spawn lists of biomes and structures and the building parts of structures. If nobody knows where a boss lives, the structure it stands in at the first meeting is remembered for the whole world. The building parts are searched in the background and the result is kept until mods or data packs change, so neither the start nor the game has to wait.
+- **Your progress:** for a boss, everybody who has hurt it gets the victory, also through a companion. Deaths in a fight count even if you fall, and your best attempt is the smallest share of health the boss had left. For normal mobs every kill counts that the game credits to you, and existing worlds start with the statistics of Minecraft.
 - **Real drops** (*planned*): chances are read from the loot tables. No kills or drops are simulated.
 
-<!-- Technical details (progress, drops) will be added later. -->
+<!-- Technical details (drops) will be added later. -->
 
 ## Installation
 
@@ -45,14 +48,15 @@ What works today, for operators (permission level 2):
 | Command | What it shows |
 |---|---|
 | `/lexiscope list [bosses\|mobs]` | How many there are and the list. A long list also goes into a file with all values in the folder `lexiscope/` of the game or server directory |
-| `/lexiscope info <mob>` | Boss or group and how Lexiscope found out, tier, mod, values and where they come from |
+| `/lexiscope info <mob>` | Boss or group and how Lexiscope found out, tier, mod, values and where they come from, where to find it and your own progress |
+| `/lexiscope progress reset <player> [mob]` | Sets the progress of a player back to zero, for one mob or for everything |
 
 Planned building blocks:
 
 - **Bosses** (*planned*): a 3D model, strength, where to find them and how to fight them.
 - **Mobs** (*planned*): the same for normal mobs, with values and drops for the place you are in.
 - **Drops** (*planned*): see at a glance why a boss is worth fighting.
-- **Your progress** (*planned*): kills, deaths and your best attempt, counted for each player.
+- **Your progress** (*planned* on the screen, the counting already works): kills, deaths and your best attempt, counted for each player.
 - **Everything visible or unlocked step by step** (*planned*): by default every entry is open right away. If you prefer, entries can be unlocked by playing instead.
 - **Styles** (*planned*): four built-in looks for the screen.
 
@@ -95,11 +99,12 @@ Everything Lexiscope finds on its own can be changed with a data pack. `/reload`
 |---|---|
 | `dimension` | Where the mob belongs |
 | `tier` | 1 to 6, makes the mob a boss. A tier tag wins |
-| `attack` | `melee`, `ranged`, `explosion`, `magic` or `none`. With anything but `melee`, the damage only shows if the file also gives `attack_damage` |
+| `attack` | `melee`, `ranged`, `explosion`, `magic` or `none`, or a list like `["melee", "ranged"]`. Without `melee`, the damage only shows if the file also gives `attack_damage`. In a list with `melee`, it is the damage up close |
+| `location`, `locations` | One place or a list of them: `structure` and `biome` with an `id`, `natural` or `summoned`, each with an optional `dimension`. An empty list means that the mob never appears by itself |
 | `base_attributes` | Values the mob only gets when it appears, as a number or as `min` and `max`. Any attribute id works, `max_health` is short for `minecraft:generic.max_health` |
 | `hidden` | `true` leaves the mob out |
 
-The fields `location`, `locations`, `loot_tables`, `extra_drops`, `quests`, `model` and `accepted` are already read and checked, but nothing uses them yet (*planned*). Boss files of Boss Checklist Additions work without changes in the new folder.
+The fields `loot_tables`, `extra_drops`, `quests`, `model` and `accepted` are already read and checked, but nothing uses them yet (*planned*). Boss files of Boss Checklist Additions work without changes in the new folder.
 
 ## Mod compatibility
 
@@ -113,7 +118,7 @@ The project uses the MultiLoader layout: shared code in `common`, loader-specifi
 
 | Module | Content |
 |---|---|
-| `common` | Shared code and all resources (language files, icon, tags and files for vanilla mobs). Compiles against vanilla Minecraft only, no loader classes. `data/` reads the files, `codex/` finds bosses and mobs, `strength/` calculates values, `network/` has the packets, `server/` and `client/` keep what each side knows, `platform/` holds the service interfaces for everything that differs between loaders |
+| `common` | Shared code and all resources (language files, icon, tags and files for vanilla mobs). Compiles against vanilla Minecraft only, no loader classes. `data/` reads the files, `codex/` finds bosses and mobs, `strength/` calculates values, `places/` knows where to find them, `progress/` counts kills and fights, `learn/` watches real fights, `network/` has the packets, `server/` and `client/` keep what each side knows, `platform/` holds the service interfaces for everything that differs between loaders |
 | `neoforge` | The `@Mod` entry points (`LexiscopeNeoForge`, `LexiscopeNeoForgeClient`), the NeoForge implementations of the services and `neoforge.mods.toml`. `src/gametest` has the fixed tests, they are never part of the jar |
 | `buildSrc` | Shared Gradle setup of the modules (`multiloader-common`, `multiloader-loader`) |
 

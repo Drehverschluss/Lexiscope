@@ -34,8 +34,12 @@ public final class Codex {
 
     private record Seen(EntityType<?> type, MobKind kind, String modName) {}
 
-    /** Creates every mob once in memory, looks at it and throws it away. None of them enters the world. */
-    public static Codex build(ServerLevel level) {
+    /**
+     * Creates every mob once in memory, looks at it and throws it away. None of them enters the world.
+     *
+     * @param seenInFights mobs that had a boss bar in a fight in this world
+     */
+    public static Codex build(ServerLevel level, Set<ResourceLocation> seenInFights) {
         BossBars bars = new BossBars();
         List<Seen> seen = new ArrayList<>();
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
@@ -60,7 +64,7 @@ public final class Codex {
                 hidden.add(one.type);
                 continue;
             }
-            FoundBy foundBy = foundBy(one.type, files, barBosses);
+            FoundBy foundBy = foundBy(one.type, files, barBosses, seenInFights);
             int tagTier = MobTags.tier(one.type);
             int tier = !foundBy.boss ? 0 : tagTier > 0 ? tagTier : files.flatMap(merged -> merged.entry().tier()).orElse(0);
             all.add(new CodexMob(one.type, foundBy, tier, foundBy.boss && one.type.is(MobTags.MINIBOSS), one.kind, one.modName, files));
@@ -76,14 +80,15 @@ public final class Codex {
         return new Codex(mobs, hidden);
     }
 
-    private static FoundBy foundBy(EntityType<?> type, Optional<EntryFiles.Merged> files, Set<EntityType<?>> barBosses) {
+    private static FoundBy foundBy(EntityType<?> type, Optional<EntryFiles.Merged> files, Set<EntityType<?>> barBosses, Set<ResourceLocation> seenInFights) {
         if (type.is(MobTags.NOT_BOSS)) return FoundBy.NOT_BOSS_TAG;
         if (MobTags.tier(type) > 0) return FoundBy.TIER_TAG;
         if (type.is(MobTags.BOSS)) return FoundBy.BOSS_TAG;
         if (type.is(MobTags.MINIBOSS)) return FoundBy.MINIBOSS_TAG;
         if (type.is(MobTags.COMMON_BOSSES)) return FoundBy.COMMON_TAG;
         if (files.flatMap(merged -> merged.entry().tier()).isPresent()) return FoundBy.FILE;
-        return barBosses.contains(type) ? FoundBy.BOSS_BAR : FoundBy.NOTHING;
+        if (barBosses.contains(type)) return FoundBy.BOSS_BAR;
+        return seenInFights.contains(BuiltInRegistries.ENTITY_TYPE.getKey(type)) ? FoundBy.FIGHT : FoundBy.NOTHING;
     }
 
     /** The mob in memory only, or null if it is no mob or its mod throws an error. Call {@link #discard} when done. */

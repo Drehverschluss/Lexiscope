@@ -3,11 +3,17 @@ package com.drehverschluss.lexiscope;
 import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.data.EntryFiles;
 import com.drehverschluss.lexiscope.network.CodexList;
+import com.drehverschluss.lexiscope.network.KillCounts;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.network.MobRequest;
+import com.drehverschluss.lexiscope.progress.Tracker;
 import com.drehverschluss.lexiscope.server.CodexServer;
 import com.drehverschluss.lexiscope.server.LexiscopeCommand;
+import java.util.Optional;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -15,9 +21,14 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
@@ -33,24 +44,44 @@ public class LexiscopeNeoForge {
     public LexiscopeNeoForge(IEventBus modEventBus, ModContainer modContainer) {
         modEventBus.addListener(RegisterPayloadHandlersEvent.class, LexiscopeNeoForge::registerPackets);
         NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> event.addListener(new EntryFiles()));
-        NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> CodexServer.rebuild(event.getServer()));
+        NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> CodexServer.of(event.getServer()));
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> CodexServer.stopped());
         // For one player who joins, or without a player after /reload, when files and tags are in place.
         NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, event -> {
-            if (event.getPlayer() == null) CodexServer.reloaded(event.getPlayerList().getServer());
-            else CodexServer.joined(event.getPlayer());
+            CodexServer codex = CodexServer.of(event.getPlayerList().getServer());
+            if (event.getPlayer() == null) codex.reloaded();
+            else codex.joined(event.getPlayer());
         });
-        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> CodexServer.left(event.getEntity().getUUID()));
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
+            if (event.getEntity() instanceof ServerPlayer player) CodexServer.of(player.server).left(player);
+        });
+        NeoForge.EVENT_BUS.addListener(ServerStoppingEvent.class, event -> CodexServer.of(event.getServer()).tracker().stopping());
+        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> CodexServer.of(event.getServer()).tick());
+        watchFights();
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> LexiscopeCommand.register(event.getDispatcher(), event.getBuildContext()));
+    }
+
+    private static void watchFights() {
+        NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Post.class, event -> {
+            if (event.getNewDamage() > 0) tracker(event.getEntity()).ifPresent(tracker -> tracker.damaged(event.getEntity(), event.getSource()));
+        });
+        // Last, and not for deaths that somebody has prevented
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDeathEvent.class, event -> tracker(event.getEntity()).ifPresent(tracker -> tracker.died(event.getEntity())));
+        NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> tracker(event.getEntity()).ifPresent(tracker -> tracker.gone(event.getEntity())));
+    }
+
+    private static Optional<Tracker> tracker(Entity entity) {
+        return entity.level() instanceof ServerLevel level && level.getServer().isRunning() ? Optional.of(CodexServer.of(level.getServer()).tracker()) : Optional.empty();
     }
 
     /** Optional: joining always works, also if only one side has Lexiscope. */
     private static void registerPackets(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(NETWORK_VERSION).optional();
         registrar.playToClient(CodexList.TYPE, CodexList.STREAM_CODEC, (list, context) -> ClientCodex.receive(list));
+        registrar.playToClient(KillCounts.TYPE, KillCounts.STREAM_CODEC, (counts, context) -> ClientCodex.receive(counts));
         registrar.playToClient(MobDetails.TYPE, MobDetails.STREAM_CODEC, (details, context) -> ClientCodex.receive(details));
         registrar.playToServer(MobRequest.TYPE, MobRequest.STREAM_CODEC, (request, context) -> {
-            if (context.player() instanceof ServerPlayer player) CodexServer.asked(player, request);
+            if (context.player() instanceof ServerPlayer player) CodexServer.of(player.server).asked(player, request);
         });
     }
 }

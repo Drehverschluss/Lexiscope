@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.ExtraCodecs;
@@ -24,7 +25,7 @@ public record MobEntry(
         Optional<List<Place>> locations,
         Optional<Integer> tier,
         Map<ResourceLocation, Range> baseAttributes,
-        Optional<AttackKind> attack,
+        Optional<List<AttackKind>> attack,
         Optional<List<ResourceLocation>> lootTables,
         Optional<List<ExtraDrop>> extraDrops,
         Optional<List<String>> quests,
@@ -44,7 +45,7 @@ public record MobEntry(
             Codec.intRange(1, 6).optionalFieldOf("tier").forGetter(MobEntry::tier),
             Codec.unboundedMap(Codec.STRING.comapFlatMap(MobEntry::attribute, ResourceLocation::toString), Range.CODEC)
                     .optionalFieldOf("base_attributes", Map.of()).forGetter(MobEntry::baseAttributes),
-            AttackKind.CODEC.optionalFieldOf("attack").forGetter(MobEntry::attack),
+            AttackKind.LIST_CODEC.optionalFieldOf("attack").forGetter(MobEntry::attack),
             ResourceLocation.CODEC.listOf().optionalFieldOf("loot_tables").forGetter(MobEntry::lootTables),
             ExtraDrop.CODEC.listOf().optionalFieldOf("extra_drops").forGetter(MobEntry::extraDrops),
             Codec.STRING.listOf().optionalFieldOf("quests").forGetter(MobEntry::quests),
@@ -73,6 +74,13 @@ public record MobEntry(
                 later.tier.or(() -> tier), Map.copyOf(attributes), later.attack.or(() -> attack), later.lootTables.or(() -> lootTables),
                 later.extraDrops.or(() -> extraDrops), later.quests.or(() -> quests), later.model.or(() -> model), later.accepted.or(() -> accepted),
                 later.hidden.or(() -> hidden));
+    }
+
+    /** {@code location} and {@code locations} together, with the dimension of the entry where a place has none. Empty if the files say nothing, an empty list means nowhere. */
+    public Optional<List<Place>> places() {
+        if (location.isEmpty() && locations.isEmpty()) return Optional.empty();
+        return Optional.of(Stream.concat(location.stream(), locations.stream().flatMap(List::stream))
+                .map(place -> new Place(place.type, place.id, place.dimension.or(() -> dimension))).distinct().toList());
     }
 
     /** Where a mob can be found. {@code structure} and {@code biome} need an id. */

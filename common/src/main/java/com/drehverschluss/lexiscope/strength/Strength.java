@@ -13,12 +13,14 @@ import net.minecraft.world.Difficulty;
 /**
  * How strong a mob is.
  *
- * @param attack the attack damage before difficulty and armor, empty if the mob has none that is really used ({@link #attackKind} says how it fights)
+ * @param attackKinds how it fights. With {@link AttackKind#MELEE} and another one, {@code attack} is only the damage up close
+ * @param attack the attack damage before difficulty and armor, empty if the mob has none that is really used
  * @param level empty if no source knows levels
  * @param sources names of the {@link StrengthSource}s that were asked
+ * @param adjusted changed by what was seen at the last meeting, because something unknown makes this mob stronger
  */
-public record Strength(Range health, Range armor, Range toughness, AttackKind attackKind, Optional<Range> attack, Optional<Range> level,
-        Optional<StrengthSource.PerPlayer> perPlayer, List<String> sources) {
+public record Strength(Range health, Range armor, Range toughness, List<AttackKind> attackKinds, Optional<Range> attack, Optional<Range> level,
+        Optional<StrengthSource.PerPlayer> perPlayer, List<String> sources, boolean adjusted) {
     private static final StreamCodec<ByteBuf, StrengthSource.PerPlayer> PER_PLAYER = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, StrengthSource.PerPlayer::health, ByteBufCodecs.DOUBLE, StrengthSource.PerPlayer::attack,
             ByteBufCodecs.VAR_INT, StrengthSource.PerPlayer::mostPlayers, StrengthSource.PerPlayer::new);
@@ -32,16 +34,17 @@ public record Strength(Range health, Range armor, Range toughness, AttackKind at
         Range.STREAM_CODEC.encode(to, health);
         Range.STREAM_CODEC.encode(to, armor);
         Range.STREAM_CODEC.encode(to, toughness);
-        AttackKind.STREAM_CODEC.encode(to, attackKind);
+        AttackKind.STREAM_CODEC.encode(to, attackKinds);
         MAYBE.encode(to, attack);
         MAYBE.encode(to, level);
         MAYBE_PER_PLAYER.encode(to, perPlayer);
         NAMES.encode(to, sources);
+        to.writeBoolean(adjusted);
     }
 
     private static Strength read(FriendlyByteBuf from) {
         return new Strength(Range.STREAM_CODEC.decode(from), Range.STREAM_CODEC.decode(from), Range.STREAM_CODEC.decode(from), AttackKind.STREAM_CODEC.decode(from),
-                MAYBE.decode(from), MAYBE.decode(from), MAYBE_PER_PLAYER.decode(from), NAMES.decode(from));
+                MAYBE.decode(from), MAYBE.decode(from), MAYBE_PER_PLAYER.decode(from), NAMES.decode(from), from.readBoolean());
     }
 
     /** The damage a player without armor takes, the same rule as in {@code Player.hurt}. Peaceful shows the normal damage, there are no hostile mobs to ask. */

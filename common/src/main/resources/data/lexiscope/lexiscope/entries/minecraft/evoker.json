@@ -1,4 +1,14 @@
 {
   "entity": "minecraft:evoker",
-  "attack": "magic"
+  "attack": "magic",
+  "locations": [
+    {
+      "type": "structure",
+      "id": "minecraft:mansion",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "summoned"
+    }
+  ]
 }

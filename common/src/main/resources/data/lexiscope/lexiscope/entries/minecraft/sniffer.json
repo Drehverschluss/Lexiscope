@@ -1,0 +1,8 @@
+{
+  "entity": "minecraft:sniffer",
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
+}

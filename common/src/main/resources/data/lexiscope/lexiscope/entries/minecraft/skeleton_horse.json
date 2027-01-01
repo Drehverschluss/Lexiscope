@@ -1,0 +1,9 @@
+{
+  "entity": "minecraft:skeleton_horse",
+  "locations": [
+    {
+      "type": "natural",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

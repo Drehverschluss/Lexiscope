@@ -1,0 +1,50 @@
+{
+  "entity": "minecraft:bee",
+  "locations": [
+    {
+      "type": "biome",
+      "id": "minecraft:meadow",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:plains",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:sunflower_plains",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:cherry_grove",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:flower_forest",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:mangrove_swamp",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:forest",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:birch_forest",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "biome",
+      "id": "minecraft:old_growth_birch_forest",
+      "dimension": "minecraft:overworld"
+    }
+  ]
+}

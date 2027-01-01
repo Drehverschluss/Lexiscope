@@ -8,4 +8,9 @@
 - Tags and data pack files to change every boss and mob: tier, miniboss, hidden, dimension, values and kind of attack. Boss files of Boss Checklist Additions can be read without changes.
 - Files for the vanilla mobs whose values are rolled or whose attack is not close combat.
 - The server sends the list to every client that has Lexiscope, details only on request. Joining works even if only one side has it.
-- `/lexiscope list [bosses|mobs]` and `/lexiscope info <mob>` for operators.
+- Knows where to find mobs: from data packs, from its own files, from the spawn lists of biomes and structures, and from the building parts of structures. The search runs in the background and its result is kept with the world. The structure of a boss nobody knows a place for is learned at the first meeting.
+- Counts the progress of every player in the world: kills, deaths, and for bosses victories and the best attempt. Everybody who has hurt a boss gets the victory, also through a companion. Existing worlds start with the statistics of Minecraft.
+- Recognizes a boss by its boss bar in a fight, for the whole world from then on.
+- Notices when another mod makes a mob stronger or weaker when it appears, and adjusts the values after the meeting.
+- Mobs that fight up close and in another way, like blazes, show both.
+- `/lexiscope list [bosses|mobs]`, `/lexiscope info <mob>` and `/lexiscope progress reset <player> [mob]` for operators.

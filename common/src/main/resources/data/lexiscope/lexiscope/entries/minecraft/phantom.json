@@ -1,4 +1,10 @@
 {
   "entity": "minecraft:phantom",
-  "attack": "melee"
+  "attack": "melee",
+  "locations": [
+    {
+      "type": "natural",
+      "dimension": "minecraft:overworld"
+    }
+  ]
 }

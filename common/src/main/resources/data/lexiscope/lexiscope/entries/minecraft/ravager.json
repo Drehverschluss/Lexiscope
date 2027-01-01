@@ -1,0 +1,8 @@
+{
+  "entity": "minecraft:ravager",
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
+}

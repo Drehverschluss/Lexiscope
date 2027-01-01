@@ -5,5 +5,10 @@
       "min": 0.5,
       "max": 8
     }
-  }
+  },
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
 }

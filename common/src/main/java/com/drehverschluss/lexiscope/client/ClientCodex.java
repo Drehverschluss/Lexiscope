@@ -1,6 +1,7 @@
 package com.drehverschluss.lexiscope.client;
 
 import com.drehverschluss.lexiscope.network.CodexList;
+import com.drehverschluss.lexiscope.network.KillCounts;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.network.MobRequest;
 import java.util.HashMap;
@@ -32,6 +33,7 @@ public final class ClientCodex {
     private static State state = State.OFFLINE;
     private static List<CodexList.Line> lines = List.of();
     private static final Map<EntityType<?>, MobDetails> DETAILS = new HashMap<>();
+    private static final Map<EntityType<?>, Integer> KILLS = new HashMap<>();
     private static final Map<EntityType<?>, Long> ASKED = new HashMap<>();
     @Nullable
     private static Consumer<CustomPacketPayload> server;
@@ -49,6 +51,7 @@ public final class ClientCodex {
         state = State.OFFLINE;
         server = null;
         lines = List.of();
+        KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
     }
@@ -66,6 +69,15 @@ public final class ClientCodex {
             DETAILS.put(type.value(), details);
             ASKED.remove(type.value());
         });
+    }
+
+    public static void receive(KillCounts counts) {
+        counts.kills().forEach((mob, kills) -> BuiltInRegistries.ENTITY_TYPE.getHolder(mob).ifPresent(type -> KILLS.put(type.value(), kills)));
+    }
+
+    /** How often the own player has defeated this mob. For a boss that is a victory, also if somebody else had the last hit. */
+    public static int kills(EntityType<?> type) {
+        return KILLS.getOrDefault(type, 0);
     }
 
     public static State state() {

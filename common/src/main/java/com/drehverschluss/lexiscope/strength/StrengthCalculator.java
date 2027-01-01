@@ -53,7 +53,7 @@ public final class StrengthCalculator {
         if (low.isEmpty() || base.values().stream().allMatch(Range::isFixed) && levels.map(Range::isFixed).orElse(true)) return low;
         Optional<Range> known = levels;
         return read(mob, base, levels, true, level, place, player).map(high -> new Strength(low.get().health().with(high.health()), low.get().armor().with(high.armor()),
-                low.get().toughness().with(high.toughness()), high.attackKind(), low.get().attack().flatMap(one -> high.attack().map(one::with)), known, high.perPlayer(), high.sources()));
+                low.get().toughness().with(high.toughness()), high.attackKinds(), low.get().attack().flatMap(one -> high.attack().map(one::with)), known, high.perPlayer(), high.sources(), false));
     }
 
     private static Optional<Strength> read(CodexMob entry, Map<ResourceLocation, Range> base, Optional<Range> levels, boolean high, ServerLevel level, BlockPos place, @Nullable ServerPlayer player) {
@@ -61,7 +61,7 @@ public final class StrengthCalculator {
         if (mob == null) return Optional.empty();
         try {
             mob.moveTo(place, 0, 0);
-            AttackKind kind = entry.files().flatMap(files -> files.entry().attack()).orElseGet(() -> attackKind(mob, base.containsKey(ATTACK)));
+            List<AttackKind> kinds = entry.files().flatMap(files -> files.entry().attack()).orElseGet(() -> attackKinds(mob, base.containsKey(ATTACK)));
             base.forEach((id, range) -> set(mob, id, high ? range.max() : range.min()));
             int mobLevel = levels.map(range -> (int) Math.round(high ? range.max() : range.min())).orElse(0);
             List<String> sources = new ArrayList<>();
@@ -75,7 +75,7 @@ public final class StrengthCalculator {
                 if (name.isPresent() && perPlayer.isEmpty()) perPlayer = StrengthSources.ask(source, one -> one.perExtraPlayer(entry.type()));
             }
             return Optional.of(new Strength(value(mob, Mob::getMaxHealth), value(mob, one -> one.getAttributeValue(Attributes.ARMOR)),
-                    value(mob, one -> one.getAttributeValue(Attributes.ARMOR_TOUGHNESS)), kind, attack(mob, kind, base.get(ATTACK), high), levels, perPlayer, List.copyOf(sources)));
+                    value(mob, one -> one.getAttributeValue(Attributes.ARMOR_TOUGHNESS)), kinds, attack(mob, kinds, base.get(ATTACK), high), levels, perPlayer, List.copyOf(sources), false));
         } catch (RuntimeException | LinkageError e) {
             Constants.LOG.warn("Lexiscope: no values for {}, its mod throws an error: {}", entry.id(), e.toString());
             return Optional.empty();
@@ -95,8 +95,8 @@ public final class StrengthCalculator {
     }
 
     /** Only a number that is really used. A file that names another kind of attack can still give the number, like for the beam of guardians. */
-    private static Optional<Range> attack(Mob mob, AttackKind kind, @Nullable Range fromFile, boolean high) {
-        if (fromFile == null && kind != AttackKind.MELEE) return Optional.empty();
+    private static Optional<Range> attack(Mob mob, List<AttackKind> kinds, @Nullable Range fromFile, boolean high) {
+        if (fromFile == null && !kinds.contains(AttackKind.MELEE)) return Optional.empty();
         if (mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) return Optional.of(Range.of(mob.getAttributeValue(Attributes.ATTACK_DAMAGE)));
         // Damage that is fixed in the code of the mob, like the bite of the ender dragon
         return fromFile == null ? Optional.empty() : Optional.of(Range.of(high ? fromFile.max() : fromFile.min()));
@@ -104,17 +104,17 @@ public final class StrengthCalculator {
 
     /**
      * The best guess without a file. Every monster has the attack damage attribute, and with 2 (the default of the game) it usually means that nobody has ever set it.
-     * So 2 only counts for a mob that is seen to attack up close.
+     * So 2 only counts for a mob that is seen to attack up close. A mob with a number of its own that can do both, does both.
      */
-    private static AttackKind attackKind(Mob mob, boolean numberInFile) {
+    private static List<AttackKind> attackKinds(Mob mob, boolean numberInFile) {
         boolean shoots = mob instanceof RangedAttackMob;
         // Nobody writes down the damage of a mob that does not attack.
-        AttackKind other = shoots ? AttackKind.RANGED : numberInFile ? AttackKind.MELEE : AttackKind.NONE;
+        List<AttackKind> other = List.of(shoots ? AttackKind.RANGED : numberInFile ? AttackKind.MELEE : AttackKind.NONE);
         if (!mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) return other;
         boolean ownNumber = mob.getAttributeBaseValue(Attributes.ATTACK_DAMAGE) != Attributes.ATTACK_DAMAGE.value().getDefaultValue();
         boolean closeUp = attacksCloseUp(mob);
-        if (ownNumber) return shoots && !closeUp ? AttackKind.RANGED : AttackKind.MELEE;
-        return closeUp && !shoots ? AttackKind.MELEE : other;
+        if (ownNumber) return !shoots ? List.of(AttackKind.MELEE) : closeUp ? List.of(AttackKind.MELEE, AttackKind.RANGED) : List.of(AttackKind.RANGED);
+        return closeUp && !shoots ? List.of(AttackKind.MELEE) : other;
     }
 
     private static boolean attacksCloseUp(Mob mob) {

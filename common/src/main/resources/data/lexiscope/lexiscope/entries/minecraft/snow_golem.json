@@ -1,4 +1,9 @@
 {
   "entity": "minecraft:snow_golem",
-  "attack": "ranged"
+  "attack": "ranged",
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
 }

@@ -6,7 +6,6 @@ import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.Range;
-import com.drehverschluss.lexiscope.server.CodexServer;
 import com.drehverschluss.lexiscope.strength.Strength;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -44,9 +43,8 @@ final class RealMobs {
         Set<Entity> before = entities(level);
         int chunks = level.getChunkSource().getLoadedChunksCount();
         try {
-            Codex codex = Codex.build(level);
-            for (CodexMob mob : codex.mobs()) CodexServer.strength(mob, level, helper.absolutePos(BlockPos.ZERO), null);
-            CodexServer.rebuild(level.getServer());
+            Codex codex = Codex.build(level, Set.of());
+            for (CodexMob mob : codex.mobs()) TestList.server(helper).strength(mob, level, helper.absolutePos(BlockPos.ZERO), null);
         } finally {
             NeoForge.EVENT_BUS.unregister(watch);
         }
@@ -65,9 +63,9 @@ final class RealMobs {
         try {
             for (CodexMob entry : TestList.codex(helper).mobs()) {
                 if (!entry.id().getNamespace().equals("minecraft")) continue;
-                Strength shown = CodexServer.strength(entry, level, place, null).orElseThrow();
-                if (shown.attack().isPresent() && shown.attackKind() == AttackKind.NONE) wrong.add(entry.id() + " has a damage but does not attack");
-                boolean hits = shown.attackKind() == AttackKind.MELEE && !OTHER_WAY.contains(entry.id().getPath());
+                Strength shown = TestList.server(helper).strength(entry, level, place, null).orElseThrow();
+                if (shown.attack().isPresent() && shown.attackKinds().contains(AttackKind.NONE)) wrong.add(entry.id() + " has a damage but does not attack");
+                boolean hits = shown.attackKinds().contains(AttackKind.MELEE) && !OTHER_WAY.contains(entry.id().getPath());
                 Seen health = new Seen(), armor = new Seen(), toughness = new Seen(), attack = new Seen();
                 for (int i = 0; i < EACH; i++) {
                     Mob mob = (Mob) entry.type().create(level);

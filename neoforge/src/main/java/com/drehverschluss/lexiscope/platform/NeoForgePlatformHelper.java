@@ -33,6 +33,11 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
     }
 
     @Override
+    public List<String> modVersions() {
+        return ModList.get().getMods().stream().map(mod -> mod.getModId() + "=" + mod.getVersion()).toList();
+    }
+
+    @Override
     public boolean isDevelopmentEnvironment() {
         return !FMLLoader.isProduction();
     }

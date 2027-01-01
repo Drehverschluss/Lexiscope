@@ -4,6 +4,7 @@ import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.codex.MobKind;
+import com.drehverschluss.lexiscope.places.PlaceIndex;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -22,12 +23,15 @@ public record CodexList(List<Line> lines) implements CustomPacketPayload {
     /** @param tier 1 to 6, 0 without one */
     public record Line(EntityType<?> type, boolean boss, boolean miniboss, int tier, MobKind kind, String modName, Optional<ResourceLocation> dimension) {}
 
-    public static CodexList of(Codex codex) {
-        return new CodexList(codex.mobs().stream().map(CodexList::line).toList());
+    public static CodexList of(Codex codex, PlaceIndex places) {
+        return new CodexList(codex.mobs().stream().map(mob -> line(mob, places)).toList());
     }
 
-    private static Line line(CodexMob mob) {
-        return new Line(mob.type(), mob.isBoss(), mob.miniboss(), mob.tier(), mob.kind(), mob.modName(), mob.files().flatMap(files -> files.entry().dimension()));
+    /** The dimension is only sent for bosses, the screen sorts them by it. Without a file it is the one of the first place. */
+    private static Line line(CodexMob mob, PlaceIndex places) {
+        Optional<ResourceLocation> dimension = !mob.isBoss() ? Optional.empty() : mob.files().flatMap(files -> files.entry().dimension())
+                .or(() -> places.of(mob.id()).flatMap(known -> known.places().stream().flatMap(place -> place.dimension().stream()).findFirst()));
+        return new Line(mob.type(), mob.isBoss(), mob.miniboss(), mob.tier(), mob.kind(), mob.modName(), dimension);
     }
 
     private void write(RegistryFriendlyByteBuf to) {

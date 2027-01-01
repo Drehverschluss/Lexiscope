@@ -33,8 +33,12 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
     private static final FileToIdConverter FILES = FileToIdConverter.json(Constants.MOD_ID + "/entries");
     private static volatile Map<ResourceLocation, Merged> current = Map.of();
 
-    /** What all files together say about one mob, and which files that were. */
-    public record Merged(MobEntry entry, List<ResourceLocation> files) {}
+    /**
+     * What all files together say about one mob, and which files that were.
+     *
+     * @param ownPlaces the places are from the files of Lexiscope, no data pack has replaced them
+     */
+    public record Merged(MobEntry entry, List<ResourceLocation> files, boolean ownPlaces) {}
 
     /** One file that could be read as text. */
     public record Source(ResourceLocation file, String pack, String json) {}
@@ -61,8 +65,7 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
                 }
             }
         });
-        // NeoForge calls the pack of a mod "mod/<id>", Fabric just "<id>".
-        sources.sort(Comparator.comparingInt((Source source) -> source.pack.equals("mod/" + Constants.MOD_ID) || source.pack.equals(Constants.MOD_ID) ? -1 : packs.indexOf(source.pack))
+        sources.sort(Comparator.comparingInt((Source source) -> isOwn(source.pack) ? -1 : packs.indexOf(source.pack))
                 .thenComparing(Source::file));
         return merge(sources);
     }
@@ -77,14 +80,19 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
     public static Map<ResourceLocation, Merged> merge(List<Source> sources) {
         Map<ResourceLocation, Merged> merged = new LinkedHashMap<>();
         for (Source source : sources) {
-            read(source).ifPresent(entry -> merged.merge(entry.entity(), new Merged(entry, List.of(source.file)), (before, now) -> {
+            read(source).ifPresent(entry -> merged.merge(entry.entity(), new Merged(entry, List.of(source.file), isOwn(source.pack)), (before, now) -> {
                 List<ResourceLocation> files = new ArrayList<>(before.files);
                 files.remove(source.file);
                 files.add(source.file);
-                return new Merged(before.entry.with(now.entry), List.copyOf(files));
+                return new Merged(before.entry.with(now.entry), List.copyOf(files), now.entry.places().isPresent() ? now.ownPlaces : before.ownPlaces);
             }));
         }
         return merged;
+    }
+
+    /** NeoForge calls the pack of a mod "mod/<id>", Fabric just "<id>". */
+    private static boolean isOwn(String pack) {
+        return pack.equals("mod/" + Constants.MOD_ID) || pack.equals(Constants.MOD_ID);
     }
 
     private static Optional<MobEntry> read(Source source) {

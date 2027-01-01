@@ -1,11 +1,20 @@
 {
   "entity": "minecraft:ender_dragon",
   "dimension": "minecraft:the_end",
-  "attack": "melee",
+  "attack": [
+    "melee",
+    "magic"
+  ],
   "base_attributes": {
     "attack_damage": {
       "min": 5,
       "max": 10
     }
-  }
+  },
+  "locations": [
+    {
+      "type": "natural",
+      "dimension": "minecraft:the_end"
+    }
+  ]
 }

@@ -2,5 +2,10 @@
   "entity": "minecraft:vex",
   "base_attributes": {
     "attack_damage": 9
-  }
+  },
+  "locations": [
+    {
+      "type": "summoned"
+    }
+  ]
 }

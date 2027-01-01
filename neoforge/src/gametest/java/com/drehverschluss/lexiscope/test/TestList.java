@@ -13,6 +13,7 @@ import com.drehverschluss.lexiscope.data.EntryFiles;
 import com.drehverschluss.lexiscope.data.MobEntry;
 import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.network.CodexList;
+import com.drehverschluss.lexiscope.network.KillCounts;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.network.MobRequest;
 import com.drehverschluss.lexiscope.server.CodexServer;
@@ -62,7 +63,7 @@ public final class TestList {
     private TestList() {}
 
     /** Every test runs within one tick, so no two tests ever see each other. */
-    private static void add(String name, Consumer<GameTestHelper> test) {
+    static void add(String name, Consumer<GameTestHelper> test) {
         TESTS.add(new TestFunction("lexiscope", name, TestMod.ID + ":empty", 100, 0, true, helper -> {
             try {
                 test.accept(helper);
@@ -95,11 +96,18 @@ public final class TestList {
         add("network_refuses_wrong_requests", TestList::refuses);
         add("network_limit", helper -> limit());
         add("client_store", TestList::clientStore);
+        PlaceTests.register();
+        ProgressTests.register();
+        LearnTests.register();
         return TESTS;
     }
 
     static Codex codex(GameTestHelper helper) {
-        return CodexServer.codex(helper.getLevel().getServer());
+        return server(helper).codex();
+    }
+
+    static CodexServer server(GameTestHelper helper) {
+        return CodexServer.of(helper.getLevel().getServer());
     }
 
     static ResourceLocation id(String id) {
@@ -111,7 +119,7 @@ public final class TestList {
     }
 
     static Strength strength(GameTestHelper helper, String id) {
-        return CodexServer.strength(mob(codex(helper), id), helper.getLevel(), helper.absolutePos(BlockPos.ZERO), null).orElseThrow();
+        return server(helper).strength(mob(codex(helper), id), helper.getLevel(), helper.absolutePos(BlockPos.ZERO), null).orElseThrow();
     }
 
     // ------------------------------------------------------------ files
@@ -148,7 +156,7 @@ public final class TestList {
 
     private static void brokenFiles() {
         List<String> broken = List.of("", "{", "[]", "5", "{}", "{\"entity\": 3}", "{\"entity\": \"Not An Id\"}", "{\"entity\": \"minecraft:cow\", \"tier\": 7}",
-                "{\"entity\": \"minecraft:cow\", \"tier\": \"high\"}", "{\"entity\": \"minecraft:cow\", \"attack\": \"bite\"}", "{\"entity\": \"minecraft:cow\", \"location\": {\"type\": \"structure\"}}",
+                "{\"entity\": \"minecraft:cow\", \"tier\": \"high\"}", "{\"entity\": \"minecraft:cow\", \"attack\": \"bite\"}", "{\"entity\": \"minecraft:cow\", \"attack\": []}", "{\"entity\": \"minecraft:cow\", \"location\": {\"type\": \"structure\"}}",
                 "{\"entity\": \"minecraft:cow\", \"base_attributes\": {\"max_helth\": 5}}", "{\"entity\": \"minecraft:cow\", \"base_attributes\": {\"max_health\": {\"min\": 9, \"max\": 3}}}",
                 "{\"entity\": \"minecraft:cow\", \"base_attributes\": {\"max_health\": -1}}", "{\"entity\": \"minecraft:cow\", \"extra_drops\": [{\"item\": \"minecraft:stone\", \"chance\": 2}]}",
                 "{\"entity\": \"minecraft:cow\", \"model\": {\"offset\": [1]}}", "{\"entity\": \"minecraft:cow\", \"hidden\": \"yes\"}", "{\"entity\": \"minecraft:wardenn\"}");
@@ -165,7 +173,7 @@ public final class TestList {
                 "{\"entity\": \"minecraft:cow\", \"tier\": 4, \"base_attributes\": {\"max_health\": 50}, \"locations\": [{\"type\": \"summoned\"}]}").get(id("minecraft:cow"));
         equal(merged.files(), List.of(id("file_0"), id("file_1")), "both files are named");
         equal(merged.entry().tier().orElse(0), 4, "later tier");
-        equal(merged.entry().attack().orElseThrow(), AttackKind.MAGIC, "attack stays");
+        equal(merged.entry().attack().orElseThrow(), List.of(AttackKind.MAGIC), "attack stays");
         equal(merged.entry().baseAttributes(), Map.of(id("minecraft:generic.armor"), Range.of(1), id("minecraft:generic.max_health"), Range.of(50)), "attributes one by one");
         that(merged.entry().location().isEmpty() && merged.entry().locations().isPresent(), "later place replaces the old one");
         // The file of Lexiscope itself comes first, the one of another mod or data pack adds to it.
@@ -246,17 +254,23 @@ public final class TestList {
         Strength slime = strength(helper, "minecraft:slime");
         equal(slime.health(), new Range(1, 16), "slime health");
         equal(slime.attack().orElseThrow(), new Range(0, 4), "slime attack");
-        equal(slime.attackKind(), AttackKind.MELEE, "slime attack kind");
+        equal(slime.attackKinds(), List.of(AttackKind.MELEE), "slime attack kind");
         equal(strength(helper, "minecraft:magma_cube").armor(), new Range(3, 12), "magma cube armor");
         equal(strength(helper, "minecraft:ender_dragon").attack().orElseThrow(), new Range(5, 10), "dragon without the attribute");
-        equal(strength(helper, "minecraft:guardian").attackKind(), AttackKind.MAGIC, "guardian");
+        equal(strength(helper, "minecraft:guardian").attackKinds(), List.of(AttackKind.MAGIC), "guardian");
         equal(strength(helper, "minecraft:guardian").attack().orElseThrow(), Range.of(6), "guardian beam");
         Map<String, AttackKind> without = Map.of("wither", AttackKind.RANGED, "creeper", AttackKind.EXPLOSION, "witch", AttackKind.MAGIC, "skeleton", AttackKind.RANGED, "pillager", AttackKind.RANGED,
                 "cow", AttackKind.NONE, "allay", AttackKind.NONE, "rabbit", AttackKind.NONE, "snow_golem", AttackKind.RANGED);
         without.forEach((name, kind) -> {
-            equal(strength(helper, "minecraft:" + name).attackKind(), kind, name);
+            equal(strength(helper, "minecraft:" + name).attackKinds(), List.of(kind), name);
             that(strength(helper, "minecraft:" + name).attack().isEmpty(), name + " has no attack value");
         });
+        // Close combat and something else: the number is the one up close
+        Map.of("blaze", 6, "warden", 30).forEach((name, attack) -> {
+            equal(strength(helper, "minecraft:" + name).attackKinds(), List.of(AttackKind.MELEE, AttackKind.RANGED), name);
+            equal(strength(helper, "minecraft:" + name).attack().orElseThrow(), Range.of(attack), name + " up close");
+        });
+        for (String name : List.of("drowned", "piglin")) equal(strength(helper, "minecraft:" + name).attackKinds(), List.of(AttackKind.MELEE, AttackKind.RANGED), name + " without a file");
         for (String name : List.of("spider", "bee", "fox", "endermite", "axolotl", "goat", "phantom")) equal(strength(helper, "minecraft:" + name).attack().orElseThrow(), Range.of(2), "a real 2: " + name);
     }
 
@@ -338,22 +352,24 @@ public final class TestList {
     }
 
     private static void wire(GameTestHelper helper) {
-        CodexList list = CodexList.of(codex(helper));
+        CodexList list = server(helper).list();
+        KillCounts kills = new KillCounts(Map.of(1, 2, 3, 0));
+        equal(overTheWire(helper, KillCounts.STREAM_CODEC, kills, 10), kills, "kills");
         equal(overTheWire(helper, CodexList.STREAM_CODEC, list, 6 * list.lines().size() + 200), list, "list");
         for (CodexMob mob : codex(helper).mobs()) {
             MobRequest request = MobRequest.of(mob.type());
             equal(overTheWire(helper, MobRequest.STREAM_CODEC, request, 5), request, "request");
-            MobDetails details = CodexServer.answer(FakePlayerFactory.getMinecraft(helper.getLevel()), request).orElseThrow();
-            equal(overTheWire(helper, MobDetails.STREAM_CODEC, details, 300), details, "details of " + mob.id());
+            MobDetails details = server(helper).answer(FakePlayerFactory.getMinecraft(helper.getLevel()), request).orElseThrow();
+            equal(overTheWire(helper, MobDetails.STREAM_CODEC, details, 1000), details, "details of " + mob.id());
         }
     }
 
     private static void refuses(GameTestHelper helper) {
         ServerPlayer player = FakePlayerFactory.getMinecraft(helper.getLevel());
-        for (int wrong : new int[] {-1, Integer.MIN_VALUE, Integer.MAX_VALUE, 1_000_000}) that(CodexServer.answer(player, new MobRequest(wrong)).isEmpty(), "unknown number " + wrong);
+        for (int wrong : new int[] {-1, Integer.MIN_VALUE, Integer.MAX_VALUE, 1_000_000}) that(server(helper).answer(player, new MobRequest(wrong)).isEmpty(), "unknown number " + wrong);
         for (String one : List.of("minecraft:player", "minecraft:armor_stand", "minecraft:arrow", "minecraft:giant", "broken", "five_b"))
-            that(CodexServer.answer(player, MobRequest.of(BuiltInRegistries.ENTITY_TYPE.get(id(one)))).isEmpty(), "not in the list: " + one);
-        that(CodexServer.answer(player, MobRequest.of(EntityType.COW)).isPresent(), "a cow is fine");
+            that(server(helper).answer(player, MobRequest.of(BuiltInRegistries.ENTITY_TYPE.get(id(one)))).isEmpty(), "not in the list: " + one);
+        that(server(helper).answer(player, MobRequest.of(EntityType.COW)).isPresent(), "a cow is fine");
     }
 
     private static void limit() {
@@ -379,19 +395,22 @@ public final class TestList {
             ClientCodex.ask(EntityType.COW);
             ClientCodex.joined(sent::add);
             equal(ClientCodex.state(), ClientCodex.State.WAITING, "before the list");
-            ClientCodex.receive(CodexList.of(codex(helper)));
+            ClientCodex.receive(server(helper).list());
             equal(ClientCodex.state(), ClientCodex.State.READY, "with the list");
             ClientCodex.ask(EntityType.COW);
             ClientCodex.ask(EntityType.COW);
             equal(sent, List.of(MobRequest.of(EntityType.COW)), "asks once, and never a server without Lexiscope");
-            ClientCodex.receive(CodexServer.answer(FakePlayerFactory.getMinecraft(helper.getLevel()), MobRequest.of(EntityType.COW)).orElseThrow());
+            ClientCodex.receive(new KillCounts(Map.of(BuiltInRegistries.ENTITY_TYPE.getId(EntityType.COW), 7, 1_000_000, 3)));
+            equal(ClientCodex.kills(EntityType.COW), 7, "kills");
+            ClientCodex.receive(server(helper).answer(FakePlayerFactory.getMinecraft(helper.getLevel()), MobRequest.of(EntityType.COW)).orElseThrow());
             equal(ClientCodex.details(EntityType.COW).orElseThrow().strength().orElseThrow().health(), Range.of(10), "details");
-            ClientCodex.receive(CodexList.of(codex(helper)));
+            ClientCodex.receive(server(helper).list());
             that(ClientCodex.details(EntityType.COW).isEmpty(), "a new list throws the old details away");
         } finally {
             ClientCodex.left();
         }
         equal(ClientCodex.state(), ClientCodex.State.OFFLINE, "after leaving");
         that(ClientCodex.lines().isEmpty(), "empty after leaving");
+        equal(ClientCodex.kills(EntityType.COW), 0, "no kills after leaving");
     }
 }
