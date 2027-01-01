@@ -22,6 +22,8 @@ import com.drehverschluss.lexiscope.progress.Tracker;
 import com.drehverschluss.lexiscope.server.CodexServer;
 import com.drehverschluss.lexiscope.server.LexiscopeCommand;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -53,6 +55,8 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public class LexiscopeNeoForge {
     /** Stays the same forever. A packet that changes its format gets a new id instead. */
     private static final String NETWORK_VERSION = "1";
+    /** What is already in the log. */
+    private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
 
     public LexiscopeNeoForge(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.SERVER, LexiscopeServerConfig.SPEC);
@@ -77,18 +81,30 @@ public class LexiscopeNeoForge {
             if (event.getEntity() instanceof ServerPlayer player) CodexServer.of(player.server).left(player);
         });
         NeoForge.EVENT_BUS.addListener(ServerStoppingEvent.class, event -> CodexServer.of(event.getServer()).tracker().stopping());
-        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> CodexServer.of(event.getServer()).tick());
+        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
+            CodexServer codex = CodexServer.of(event.getServer());
+            safely("tick", codex::tick);
+        });
         watchFights();
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> LexiscopeCommand.register(event.getDispatcher(), event.getBuildContext()));
     }
 
     private static void watchFights() {
         NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Post.class, event -> {
-            if (event.getNewDamage() > 0) tracker(event.getEntity()).ifPresent(tracker -> tracker.damaged(event.getEntity(), event.getSource()));
+            if (event.getNewDamage() > 0) tracker(event.getEntity()).ifPresent(tracker -> safely("damage", () -> tracker.damaged(event.getEntity(), event.getSource())));
         });
         // Last, and not for deaths that somebody has prevented
-        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDeathEvent.class, event -> tracker(event.getEntity()).ifPresent(tracker -> tracker.died(event.getEntity())));
-        NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> tracker(event.getEntity()).ifPresent(tracker -> tracker.gone(event.getEntity())));
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDeathEvent.class, event -> tracker(event.getEntity()).ifPresent(tracker -> safely("death", () -> tracker.died(event.getEntity()))));
+        NeoForge.EVENT_BUS.addListener(EntityLeaveLevelEvent.class, event -> tracker(event.getEntity()).ifPresent(tracker -> safely("leaving", () -> tracker.gone(event.getEntity()))));
+    }
+
+    /** Mobs and loot of other mods can do anything. An error there must neither stop the world nor throw a player out. */
+    private static void safely(String where, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException | LinkageError e) {
+            if (FAILED.add(where)) Constants.LOG.error("Lexiscope: an error ({}), the game goes on. Further ones of this kind are not in the log", where, e);
+        }
     }
 
     private static Optional<Tracker> tracker(Entity entity) {
@@ -106,13 +122,13 @@ public class LexiscopeNeoForge {
         registrar.playToClient(LootView.TYPE, LootView.STREAM_CODEC, (view, context) -> ClientDrops.receive(view));
         registrar.playToClient(TableView.TYPE, TableView.STREAM_CODEC, (table, context) -> ClientDrops.receive(table));
         registrar.playToServer(DropsRequest.TYPE, DropsRequest.STREAM_CODEC, (request, context) -> {
-            if (context.player() instanceof ServerPlayer player) CodexServer.of(player.server).asked(player, request);
+            if (context.player() instanceof ServerPlayer player) safely("request", () -> CodexServer.of(player.server).asked(player, request));
         });
         registrar.playToServer(TableRequest.TYPE, TableRequest.STREAM_CODEC, (request, context) -> {
-            if (context.player() instanceof ServerPlayer player) CodexServer.of(player.server).asked(player, request);
+            if (context.player() instanceof ServerPlayer player) safely("request", () -> CodexServer.of(player.server).asked(player, request));
         });
         registrar.playToServer(MobRequest.TYPE, MobRequest.STREAM_CODEC, (request, context) -> {
-            if (context.player() instanceof ServerPlayer player) CodexServer.of(player.server).asked(player, request);
+            if (context.player() instanceof ServerPlayer player) safely("request", () -> CodexServer.of(player.server).asked(player, request));
         });
     }
 }

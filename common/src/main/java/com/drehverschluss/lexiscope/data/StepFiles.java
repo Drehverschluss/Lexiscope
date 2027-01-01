@@ -3,7 +3,6 @@ package com.drehverschluss.lexiscope.data;
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.codex.MobKind;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
@@ -56,11 +55,11 @@ public final class StepFiles extends SimplePreparableReloadListener<StepFiles.Lo
         for (EntryFiles.Source source : sources) {
             ResourceLocation file = FILES.idToFile(source.file());
             try {
-                var result = CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(source.json()));
+                var result = CODEC.parse(JsonOps.INSTANCE, EntryFiles.parse(source.json()));
                 if (result.error().isPresent()) broken.add(new DropFiles.Broken(file, EntryFiles.firstLine(result.error().get().message())));
                 else steps.putAll(result.getOrThrow());
             } catch (JsonParseException e) {
-                broken.add(new DropFiles.Broken(file, "not valid JSON, " + EntryFiles.firstLine(e.getMessage())));
+                broken.add(new DropFiles.Broken(file, e.getMessage()));
             }
         }
         return new Loaded(Map.copyOf(steps), List.copyOf(broken));

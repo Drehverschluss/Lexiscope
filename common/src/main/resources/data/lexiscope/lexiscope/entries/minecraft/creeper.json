@@ -1,4 +1,7 @@
 {
   "entity": "minecraft:creeper",
-  "attack": "explosion"
+  "attack": "explosion",
+  "extra_drops": [
+    { "item": "minecraft:creeper_head", "chance": 0, "note": "lexiscope.drop.charged_creeper" }
+  ]
 }

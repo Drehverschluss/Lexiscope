@@ -37,7 +37,7 @@ public final class PlaceIndex {
      */
     public static PlaceIndex build(MinecraftServer server, Map<ResourceLocation, Set<ResourceLocation>> templates, Map<ResourceLocation, Place> learned) {
         WorldPlaces world = new WorldPlaces(server);
-        return of(server, List.of(files(PlaceOrigin.PACK, world), files(PlaceOrigin.BUILT_IN, world), new SpawnLists(world), templates(templates, world), source(PlaceOrigin.LEARNED, learned::forEach)));
+        return of(server, List.of(files(PlaceOrigin.PACK, world), files(PlaceOrigin.BUILT_IN, world), new SpawnLists(world), templates(templates, world), more(world), source(PlaceOrigin.LEARNED, learned::forEach)));
     }
 
     /** The first origin that knows a mob counts, sources with the same origin add to each other. */
@@ -83,10 +83,19 @@ public final class PlaceIndex {
     /** What a pack says is trusted. Files of Lexiscope name vanilla structures, another mod may have replaced them. */
     private static PlaceSource files(PlaceOrigin origin, WorldPlaces world) {
         return source(origin, out -> EntryFiles.all().stream().filter(merged -> merged.ownPlaces() == (origin == PlaceOrigin.BUILT_IN)).forEach(merged -> merged.entry().places().ifPresent(places -> {
-            List<Place> real = origin == PlaceOrigin.PACK ? places : places.stream().filter(place -> place.type() != Place.Kind.STRUCTURE || world.dimensionOf(place.id().orElseThrow()).isPresent()).toList();
+            List<Place> real = origin == PlaceOrigin.PACK ? places : places.stream().filter(place -> isThere(place, world)).toList();
             if (places.isEmpty()) out.accept(merged.entry().entity(), null);
             real.forEach(place -> out.accept(merged.entry().entity(), place));
         })));
+    }
+
+    private static boolean isThere(Place place, WorldPlaces world) {
+        return place.type() != Place.Kind.STRUCTURE || world.dimensionOf(place.id().orElseThrow()).isPresent();
+    }
+
+    /** Some structures are built by code, and so are their spawners: nobody finds the cave spiders of a mineshaft in a file of the game. */
+    private static PlaceSource more(WorldPlaces world) {
+        return source(PlaceOrigin.FOUND, out -> EntryFiles.all().forEach(merged -> merged.entry().morePlaces().stream().filter(place -> isThere(place, world)).forEach(place -> out.accept(merged.entry().entity(), place))));
     }
 
     private static PlaceSource templates(Map<ResourceLocation, Set<ResourceLocation>> templates, WorldPlaces world) {

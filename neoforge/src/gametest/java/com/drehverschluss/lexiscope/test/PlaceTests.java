@@ -139,6 +139,13 @@ final class PlaceTests {
             }
         }
         equal(files, 23, "vanilla mobs nobody can find a place for");
+        Map<String, List<String>> more = new java.util.TreeMap<>();
+        for (EntryFiles.Merged merged : EntryFiles.all()) if (merged.entry().entity().getNamespace().equals("minecraft")) for (Place place : merged.entry().morePlaces()) {
+            if (place.type() == Place.Kind.STRUCTURE) that(structures.containsKey(place.id().orElseThrow()), "structure " + place.id());
+            that(merged.entry().places().isEmpty() && place.dimension().isPresent(), merged.entry().entity() + " only adds to what is found");
+            more.computeIfAbsent(merged.entry().entity().getPath(), key -> new java.util.ArrayList<>()).add(place.id().map(ResourceLocation::getPath).orElse(place.type().getSerializedName()));
+        }
+        equal(more, Map.of("allay", List.of("mansion"), "cave_spider", List.of("mineshaft", "mineshaft_mesa"), "drowned", List.of("ocean_ruin_cold", "ocean_ruin_warm"), "pillager", List.of("natural"), "silverfish", List.of("stronghold")), "places the game only builds by code");
         // Together with spawn lists (of all biomes, this world has only one) nobody is left over
         Set<ResourceLocation> listed = new java.util.HashSet<>(found.keySet());
         biomes.forEach(biome -> { for (var category : net.minecraft.world.entity.MobCategory.values()) biome.getMobSettings().getMobs(category).unwrap().forEach(spawn -> listed.add(net.minecraft.world.entity.EntityType.getKey(spawn.type))); });

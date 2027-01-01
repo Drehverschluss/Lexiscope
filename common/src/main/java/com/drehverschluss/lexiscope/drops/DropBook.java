@@ -41,6 +41,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
@@ -62,8 +63,11 @@ public final class DropBook {
     private final Map<ResourceLocation, Set<EntityType<?>>> owners = new HashMap<>();
     private final Map<Item, Set<EntityType<?>>> extras = new HashMap<>();
     private final Queue<CodexMob> waiting;
+    private final int bosses;
     /** Without a place. */
     private final Map<ResourceLocation, Drops> known = new HashMap<>();
+    /** The same at every place. */
+    private final Map<ResourceLocation, List<Equipment.Piece>> equipment = new HashMap<>();
     private boolean isRead;
     private long spent;
 
@@ -75,6 +79,7 @@ public final class DropBook {
         recipes = new Recipes(server.getRecipeManager(), server.registryAccess());
         rowTables = files.rows().stream().map(row -> row.content().table()).collect(Collectors.toUnmodifiableSet());
         waiting = new ArrayDeque<>(codex.mobs().stream().filter(CodexMob::isBoss).toList());
+        bosses = waiting.size();
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) owner(type.getDefaultLootTable().location(), type);
         for (CodexMob mob : codex.mobs()) {
             sources(mob).forEach(source -> owner(source.getValue(), mob.type()));
@@ -98,7 +103,7 @@ public final class DropBook {
         long start = System.nanoTime();
         while (System.nanoTime() - start < nanos && step()) {}
         spent += System.nanoTime() - start;
-        if (isReady()) Constants.LOG.info("Lexiscope: the drops of {} bosses out of {} loot tables in {} ms, spread over many ticks", known.size(), tables.ids().size(), spent / 1_000_000);
+        if (isReady()) Constants.LOG.info("Lexiscope: the drops of {} bosses out of {} loot tables in {} ms, spread over many ticks", bosses, tables.ids().size(), spent / 1_000_000);
     }
 
     private boolean step() {
@@ -185,6 +190,7 @@ public final class DropBook {
         private final List<Drops.Use> uses = new ArrayList<>();
         private final Map<Target, Integer> first = new HashMap<>();
         private final Map<Target, String> notes = new HashMap<>();
+        private final Map<Target, Drops.Worn> worn = new HashMap<>();
         private final List<Part> parts = new ArrayList<>();
         private boolean asksPlace;
 
@@ -293,10 +299,24 @@ public final class DropBook {
                 Target target = new Target(null, Kind.of(new ItemStack(item.get())));
                 double[] amount = Chances.between((int) Math.round(drop.count().min()), (int) Math.round(drop.count().max()));
                 Result one = new Result();
-                one.add(target, new Amount(Chances.either(drop.chance(), amount, Chances.NOTHING), true));
+                if (drop.chance() > 0) one.add(target, new Amount(Chances.either(drop.chance(), amount, Chances.NOTHING), true));
+                else one.never(target, null);
                 all.add(one);
+                drop.equipment().ifPresent(how -> worn.put(target, how == ExtraDrop.Equipped.ALWAYS ? Drops.Worn.ALWAYS : Equipable.get(target.kind().stack()) == null ? Drops.Worn.HELD : Drops.Worn.of(Equipable.get(target.kind().stack()).getEquipmentSlot())));
                 first.putIfAbsent(target, use(new Drops.Use(Optional.empty(), Optional.of((double) drop.chance()), LootOrigin.EXTRA, extraFrom.get(i))));
                 drop.note().ifPresent(note -> notes.put(target, note));
+            }
+            Set<ResourceLocation> named = extra.stream().map(ExtraDrop::item).collect(Collectors.toSet());
+            for (Equipment.Piece piece : equipment.computeIfAbsent(mob.id(), id -> Equipment.of(body.mob()))) {
+                Target target = new Target(null, piece.kind());
+                // A file knows it better. And a guess must not take away the number of a loot table.
+                if (named.contains(BuiltInRegistries.ITEM.getKey(piece.kind().item())) || piece.chance().isEmpty() && all.amounts.containsKey(target)) continue;
+                Result one = new Result();
+                if (piece.why().isPresent()) one.never(target, piece.why().get());
+                else one.add(target, new Amount(Chances.either(piece.chance().orElse(0.5), Chances.ONE, Chances.NOTHING), piece.chance().isPresent()));
+                all.add(one);
+                worn.putIfAbsent(target, piece.worn());
+                first.putIfAbsent(target, use(new Drops.Use(Optional.empty(), Optional.empty(), LootOrigin.EQUIPMENT, "")));
             }
             return all;
         }
@@ -347,7 +367,7 @@ public final class DropBook {
                 int pool = pick == null ? 0 : pools.computeIfAbsent(same, key -> pools.size() + 1);
                 // For a normal mob everything can be worth a look, a boss only shows what is special about it.
                 lines.add(new Drops.Line(target.kind().stack(), chance(all.amount), all.amount.map(one -> Chances.amount(one.chances())).orElse(Range.of(1)), all.amount.map(one -> Chances.average(one.chances())).orElse(0.0), only,
-                        only || !mob.isBoss() ? recipes.of(item) : Recipes.Uses.NONE, notes.getOrDefault(target, ""), first.getOrDefault(target, 0), all.why, all.variants, pool));
+                        only || !mob.isBoss() ? recipes.of(item) : Recipes.Uses.NONE, notes.getOrDefault(target, ""), first.getOrDefault(target, 0), all.why, all.variants, pool, worn.getOrDefault(target, Drops.Worn.NO)));
             }
             List<String> labels = bodies.stream().map(Variants::label).toList();
             lines.sort(Comparator.comparing((Drops.Line line) -> mob.isBoss() && !line.only()).thenComparing(line -> line.why().isPresent()).thenComparing(line -> -line.chance().orElse(-1.0))

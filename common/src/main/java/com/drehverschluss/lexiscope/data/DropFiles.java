@@ -3,7 +3,6 @@ package com.drehverschluss.lexiscope.data;
 import com.drehverschluss.lexiscope.Constants;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
@@ -139,12 +138,12 @@ public final class DropFiles extends SimplePreparableReloadListener<DropFiles.Lo
         List<Named<T>> all = new ArrayList<>();
         new TreeMap<>(texts).forEach((file, text) -> {
             try {
-                JsonElement json = JsonParser.parseString(text);
+                JsonElement json = EntryFiles.parse(text);
                 var result = codec.parse(JsonOps.INSTANCE, json);
                 if (result.error().isPresent()) broken.add(new Broken(file, EntryFiles.firstLine(result.error().get().message())));
                 else all.add(new Named<>(file, result.getOrThrow()));
             } catch (JsonParseException e) {
-                broken.add(new Broken(file, "not valid JSON, " + EntryFiles.firstLine(e.getCause() == null ? e.getMessage() : e.getCause().getMessage())));
+                broken.add(new Broken(file, e.getMessage()));
             }
         });
         return all;

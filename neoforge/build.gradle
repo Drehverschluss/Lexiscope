@@ -39,11 +39,15 @@ neoForge {
 
         // ./gradlew :neoforge:runGameTestServer runs all tests without a window and fails if one of them fails.
         // -Plexiscope.files=<folder> also reads all boss files of Boss Checklist Additions in this folder.
+        // -Plexiscope.only=<beginning of a name> leaves out all other tests.
+        // -Plexiscope.kills=<number> lets every vanilla mob die so often to check what it wears, 2000 without it.
         gameTestServer {
             type = 'gameTestServer'
             gameDirectory = rootProject.file('run/tests/gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'lexiscope_tests'
             if (project.hasProperty('lexiscope.files')) systemProperty 'lexiscope.files', project.property('lexiscope.files')
+            if (project.hasProperty('lexiscope.only')) systemProperty 'lexiscope.only', project.property('lexiscope.only')
+            if (project.hasProperty('lexiscope.kills')) systemProperty 'lexiscope.kills', project.property('lexiscope.kills')
         }
 
         configureEach {

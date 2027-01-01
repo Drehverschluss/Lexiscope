@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:allay",
+  "more_locations": [
+    { "type": "structure", "id": "minecraft:mansion", "dimension": "minecraft:overworld" }
+  ]
+}

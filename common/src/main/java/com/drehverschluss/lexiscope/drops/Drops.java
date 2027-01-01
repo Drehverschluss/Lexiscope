@@ -3,9 +3,11 @@ package com.drehverschluss.lexiscope.drops;
 import com.drehverschluss.lexiscope.data.DropFiles;
 import com.drehverschluss.lexiscope.data.Range;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -29,8 +31,27 @@ public record Drops(List<Line> lines, List<Row> rows, List<Use> uses, Set<Resour
      * @param why it does not come in a usual kill at this place, empty if it does or if nobody knows
      * @param variants only mobs of these sizes or colors have it, translation keys. Empty if all of them have it
      * @param pool the same number for everything a kill gives at most one of, all equally likely and for the same reason. 0 for everything else
+     * @param worn it is equipment of the mob
      */
-    public record Line(ItemStack item, Optional<Double> chance, Range amount, double average, boolean only, Recipes.Uses made, String note, int use, Optional<Why> why, List<String> variants, int pool) {}
+    public record Line(ItemStack item, Optional<Double> chance, Range amount, double average, boolean only, Recipes.Uses made, String note, int use, Optional<Why> why, List<String> variants, int pool, Worn worn) {}
+
+    /** How a mob comes to something it wears or holds. */
+    public enum Worn {
+        /** It is no equipment. */
+        NO,
+        /** Every one of them has it. */
+        ALWAYS,
+        /** Only some of them wear it, or hold it. */
+        ARMOR, HELD;
+
+        static Worn of(EquipmentSlot slot) {
+            return slot.getType() == EquipmentSlot.Type.HAND ? HELD : ARMOR;
+        }
+
+        public String key() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
 
     /**
      * @param id the file it is from

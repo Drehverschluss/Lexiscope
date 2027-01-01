@@ -10,7 +10,7 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue">
 </p>
 
-> **Work in progress.** Lexiscope is in early development. The screen works for bosses and for normal mobs, with lists, a model, strength, location, drops and your own progress. Integrations with other mods are still missing. Everything marked as *planned* below describes where I am taking it, not what it does today.
+> **Work in progress.** Everything for the mobs of Minecraft itself is done: lists, a model, strength, location, drops and your own progress. Mobs of other mods show up as well, but there are no integrations with other mods yet. Everything marked as *planned* below describes where I am taking it, not what it does today.
 
 Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game codex for every boss and mob. One screen shows how strong they are, where to find them, what they drop and how far you have come, and modded mobs show up on their own.
 
@@ -24,16 +24,19 @@ Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game
 
 ## How it works
 
-- **Found automatically:** Lexiscope goes through every mob in the game, including those from other mods. There is no fixed list of supported mods. A mob is a boss if it has a tag (`c:bosses` or one of Lexiscope) if its class has a boss bar, or if its boss bar shows up in a fight. A class that more than 5 kinds of mobs share doesn't count, because some mods give every mob a boss bar. All other mobs are sorted into hostile, animals and water, and tags can change that.
+- **Found automatically:** Lexiscope goes through every mob in the game, including those from other mods. There is no fixed list of supported mods. A mob is a boss if it has a tag (`c:bosses` or one of Lexiscope), if its class has a boss bar, or if its boss bar shows up in a fight. A class that more than 5 kinds of mobs share doesn't count, because some mods give every mob a boss bar. All other mobs are sorted into hostile, animals and water, and tags can change that.
 - **Real values:** the server creates a mob in memory only, reads its health, armor and damage, and throws it away again. It never appears in your world. Bosses are read at the start and after `/reload`, a normal mob when somebody asks for it, for the place they are in.
 - **Ranges instead of wrong numbers:** some values are only rolled when a mob appears, like the size of a slime or the health of a horse. Lexiscope ships small files for these vanilla mobs and shows a range. Mobs that don't use their attack damage, like creepers or skeletons, show how they fight instead. Mobs that do both, like blazes, show both.
 - **Drops for the place you are in:** loot tables can ask for a dimension, a biome, a structure or a height. For normal mobs Lexiscope answers that for the spot you are standing on, every time you open an entry. What doesn't drop there stays visible in gray, with the reason. Time and weather are not counted in, such drops show without a number.
 - **Sizes and colors:** slimes, magma cubes and sheep drop different things depending on their size or color. All of them are calculated, and a drop that only some of them have says so.
 - **Learns from real fights:** other mods can make a mob stronger at the moment it appears. When you fight it, Lexiscope compares the real mob with its calculation and remembers the ratio. Potion effects, enchantments and worn armor don't count. A boss is adjusted after one meeting, a normal mob only if three of them agree. With other mods or data packs the values are learned again.
-- **Where to find them:** first the files of data packs, then those of Lexiscope for vanilla mobs that appear by code, then the spawn lists of biomes and structures and the building parts of structures. If nobody knows where a boss lives, the structure it stands in at the first meeting is remembered for the whole world. The building parts are searched in the background and the result is kept until mods or data packs change, so neither the start nor the game has to wait.
+- **Where to find them:** first the files of data packs, then those of Lexiscope for vanilla mobs that appear by code, then the spawn lists of biomes and structures and the building parts of structures. A few places that only the code of the game knows, like the cave spiders of a mineshaft, are in the files of Lexiscope too. If nobody knows where a boss lives, the structure it stands in at the first meeting is remembered for the whole world. The building parts are searched in the background and the result is kept until mods or data packs change, so neither the start nor the game has to wait.
 - **Your progress:** for a boss, everybody who has hurt it gets the victory, also through a companion. Deaths in a fight count even if you fall, and your best attempt is the smallest share of health the boss had left. For normal mobs every kill counts that the game credits to you, and existing worlds start with the statistics of Minecraft.
 - **Always fits:** the screen is 480 x 270 GUI pixels large. If that doesn't fit into your window, the GUI scale is lowered while it is open and goes back afterwards. It has its own pixel font, in a fitting size for every GUI scale, so the text stays small and sharp. Letters the font doesn't have, like Cyrillic or Chinese, come from the font of the game.
-- **Real drops:** the chance and the amount of every item are calculated from the loaded loot tables, with weights, several rolls, nested tables, tags and tables added by NeoForge's `add_table`. No kills or drops are simulated. The numbers are for a kill by a player without Looting. If a table has a condition Lexiscope doesn't surely understand, the item shows without a number instead of a guess. The server reads all tables a little in every tick, so it never has to wait, and a client only gets the drops of a boss or mob when somebody opens them. Equipment that skeletons or piglins carry is in no loot table, so it doesn't show.
+- **Real drops:** the chance and the amount of every item are calculated from the loaded loot tables, with weights, several rolls, nested tables, tags and tables added by NeoForge's `add_table`. No kills or drops are simulated. The numbers are for a kill by a player without Looting. If a table has a condition Lexiscope doesn't surely understand, the item shows without a number instead of a guess. The server reads all tables a little in every tick, so it never has to wait, and a client only gets the drops of a boss or mob when somebody opens them.
+
+- **Equipment:** what a mob wears or holds is in no loot table, so Lexiscope asks the mob in memory. If every one of them has it, like the bow of a skeleton, the chance is exact. If only some have it, like the armor of a zombie, it shows as "If it wears it" without a number, because that depends on the place, the difficulty and the time. For the mobs of Minecraft whose chance is fixed, like the trident of a drowned, the files of Lexiscope name it. Mobs of other mods work the same way if they use the usual method of the game for it.
+- **Your world is safe:** Lexiscope never changes mobs, drops or loot tables. Its own files in the world have a format number. A newer one is never overwritten, and one that can't be read is kept as `.broken-1` beside the new one.
 
 ## Installation
 
@@ -52,6 +55,7 @@ Press **N** or the button in the inventory to open the codex. Above the list you
 - **Info:** health, armor and damage at your difficulty, how the boss fights, and where to find it. There are short tips for the four vanilla bosses, and a resource pack can add more.
 - **Drops of a mob:** everything it drops itself, with its chance and how many items you can make of it, and below it the lines of your pack. Items with the same name that only come one at a time share a line, like the twelve music discs of a creeper: "1 of 12", and a click shows them. Small chances read like "1 in 12,500". If something depends on the place, a line says where you are.
 - **Drops of a boss:** first what you only get from this boss, with its chance and how many items you can make of it. Blocks that turn into ingots and back count as well. A click shows these items. A pack can add lines like "Upgrade crystal" with a chance for the whole group, then a click shows all items that can come, with filters. Everyday drops come last. Every item has its real hover text from the game.
+- **Equipment:** marked as such. Everything a zombie may wear is one line, "Armor, 20 items", and a click shows all of it. Heads that only drop if a charged creeper kills the mob are there as well.
 - **Loot tables:** operators and players in creative mode get a small button with a chest. It shows which loot table everything comes from, with ids, weights, chances and mistakes. A click on an id copies it. The server never sends this to anybody else.
 - **Your progress:** kills, deaths and how much health the boss had left in your best attempt.
 - **Four styles:** Original (wood, leather and parchment), Hudscope (dark stone and copper), Vanilla (gray like the containers of Minecraft) and Ashen (inspired by the resource pack Ashen 16x). They only change the picture and the colors, everything stays at its place. The small button with the palette next to the model opens the choice, a right click on it takes the next one. Resource packs can add more.
@@ -139,17 +143,42 @@ Everything Lexiscope finds on its own can be changed with a data pack. `/reload`
 | `dimension` | Where the mob belongs |
 | `tier` | 1 to 6, makes the mob a boss. A tier tag wins |
 | `attack` | `melee`, `ranged`, `explosion`, `magic` or `none`, or a list like `["melee", "ranged"]`. Without `melee`, the damage only shows if the file also gives `attack_damage`. In a list with `melee`, it is the damage up close |
-| `location`, `locations` | One place or a list of them: `structure` and `biome` with an `id`, `natural` or `summoned`, each with an optional `dimension`. An empty list means that the mob never appears by itself |
+| `location`, `locations` | Where it is, instead of what Lexiscope finds: one place or a list of them: `structure` and `biome` with an `id`, `natural` or `summoned`, each with an optional `dimension`. An empty list means that the mob never appears by itself |
+| `more_locations` | The same as a list, but in addition to what Lexiscope finds. For structures whose spawners are built by code |
 | `base_attributes` | Values the mob only gets when it appears, as a number or as `min` and `max`. Any attribute id works, `max_health` is short for `minecraft:generic.max_health` |
 | `hidden` | `true` leaves the mob out |
 | `loot_tables` | More tables that belong to the boss, for example the chest it leaves behind. They add to its own table |
-| `extra_drops` | Items that are in no table because code gives them, like the nether star: a list of `item`, `chance` (1 if missing), `count` (a number or `min` and `max`) and `note`, a few words or a translation key |
+| `extra_drops` | Items that are in no table because code gives them, like the nether star: a list of `item`, `chance` (1 if missing), `count` (a number or `min` and `max`), `note`, a few words or a translation key, and `equipment`. With the chance 0 it shows without a number, for what never comes in a usual kill. `"equipment": "always"` or `"sometimes"` marks what the mob wears or holds, the chance is then the one in a kill. It replaces what Lexiscope finds itself for this item |
 | `accepted` | What `/lexiscope check` should not complain about, for example `["empty_table"]`. The words are in its file |
 | `model` | Corrects the picture: `scale` (1 is normal), `offset` as `[right, up]` in blocks, and `rotation` in degrees |
 
+This one puts a boss into a structure and names two items that only its code gives:
+
+```json
+{
+  "entity": "mymod:sky_knight",
+  "tier": 3,
+  "dimension": "minecraft:the_end",
+  "location": { "type": "structure", "id": "mymod:sky_castle" },
+  "base_attributes": { "max_health": 450 },
+  "loot_tables": ["mymod:chests/sky_castle_treasure"],
+  "extra_drops": [
+    { "item": "mymod:sky_sword", "chance": 0.085, "equipment": "always" },
+    { "item": "mymod:sky_gem", "count": { "min": 1, "max": 3 }, "note": "Only on hard" }
+  ],
+  "model": { "scale": 0.8, "offset": [0, 0.5] }
+}
+```
+
 The field `quests` is already read and checked, but nothing uses it yet (*planned*). Boss files of Boss Checklist Additions work without changes in the new folder.
 
-**Resource packs** can change texts and looks:
+Tags look like all tags of the game, for example `data/lexiscope/tags/entity_type/tier_3.json`:
+
+```json
+{ "values": ["minecraft:warden", { "id": "mymod:sky_knight", "required": false }] }
+```
+
+**Resource packs** can change texts and looks. Texts belong in `assets/lexiscope/lang/<language>.json` of the pack, only there they also replace the ones Lexiscope already has:
 
 | What | Where |
 |---|---|
@@ -280,7 +309,7 @@ Requires Java 21. Gradle 9.2.1 (wrapper), ModDevGradle, NeoForge 21.1.
 
 ### Testing
 
-1. `./gradlew :neoforge:runGameTestServer` runs all fixed tests without a window (about 20 seconds). One of them lets every vanilla mob really appear 60 times and compares health, armor and damage with what Lexiscope shows. Another one rolls the loot table of every mob in all its sizes and colors 20,000 times and compares it with the calculated chances. The contrast of every text in all four styles is calculated as well, at the worst spot of the picture behind it. `-Plexiscope.files=<folder>` also reads all boss files of Boss Checklist Additions in that folder.
+1. `./gradlew :neoforge:runGameTestServer` runs all fixed tests without a window (about 30 seconds). One of them lets every vanilla mob really appear 60 times and compares health, armor and damage with what Lexiscope shows. Another one rolls the loot table of every mob in all its sizes and colors 20,000 times and compares it with the calculated chances. A third one lets every vanilla mob appear and really die, and compares everything it drops, also its equipment. The contrast of every text in all four styles is calculated as well, at the worst spot of the picture behind it. `-Plexiscope.kills=20000` lets them die more often, `-Plexiscope.only=drops` only runs the tests whose name begins like that, and `-Plexiscope.files=<folder>` also reads all boss files of Boss Checklist Additions in that folder.
 2. `runServer` starts up to "Done", the log says how many bosses and mobs were found. Then try `/lexiscope list`.
 3. `runClient`: open a world and press N.
 

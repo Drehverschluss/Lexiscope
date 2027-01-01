@@ -126,7 +126,7 @@ final class MobTests {
         }
         equal(count, 80, "mobs of the game");
         TestMod.LOG.info("Mobs of the game without drops: {}", nothing);
-        equal(nothing, List.of("allay", "armadillo", "axolotl", "bat", "bee", "camel", "endermite", "fox", "frog", "goat", "ocelot", "piglin", "piglin_brute", "silverfish", "sniffer", "tadpole", "vex", "villager", "wandering_trader", "wolf"), "mobs without drops");
+        equal(nothing, List.of("allay", "armadillo", "axolotl", "bat", "bee", "camel", "endermite", "frog", "goat", "ocelot", "silverfish", "sniffer", "tadpole", "vex", "villager", "wandering_trader", "wolf"), "mobs without drops");
     }
 
     private static void list(GameTestHelper helper) {

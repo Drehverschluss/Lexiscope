@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:strider",
+  "extra_drops": [
+    { "item": "minecraft:saddle", "chance": 0.033333334, "note": "lexiscope.drop.saddled" }
+  ]
+}

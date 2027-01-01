@@ -4,6 +4,7 @@ import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.client.DimensionIcons;
 import com.drehverschluss.lexiscope.client.GuiScaleOverride;
 import com.drehverschluss.lexiscope.client.InventoryButton;
+import com.drehverschluss.lexiscope.client.ItemNames;
 import com.drehverschluss.lexiscope.client.Keys;
 import com.drehverschluss.lexiscope.client.screen.CodexScreen;
 import com.drehverschluss.lexiscope.client.screen.OptionsScreen;
@@ -38,6 +39,7 @@ public class LexiscopeNeoForgeClient {
         });
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
             ClientCodex.left();
+            ItemNames.forget(); // the items know the registries of the server
             GuiScaleOverride.restore(Minecraft.getInstance());
         });
         modContainer.registerConfig(ModConfig.Type.CLIENT, LexiscopeClientConfig.SPEC);

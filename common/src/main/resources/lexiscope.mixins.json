@@ -4,6 +4,7 @@
   "package": "com.drehverschluss.lexiscope.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "MobAccessor",
     "ServerBossEventMixin"
   ],
   "injectors": {

@@ -9,11 +9,18 @@ import static com.drehverschluss.lexiscope.test.TestList.server;
 import com.drehverschluss.lexiscope.progress.MobProgress;
 import com.drehverschluss.lexiscope.progress.Progress;
 import com.drehverschluss.lexiscope.progress.Tracker;
+import com.drehverschluss.lexiscope.server.WorldFile;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.stats.Stats;
@@ -39,6 +46,47 @@ final class ProgressTests {
         TestList.add("progress_strange_deaths", helper -> with(helper, ProgressTests::strangeDeaths));
         TestList.add("progress_reset", helper -> with(helper, ProgressTests::reset));
         TestList.add("progress_file", ProgressTests::file);
+        TestList.add("progress_broken_file_is_kept", helper -> brokenFile());
+    }
+
+    /** A file the game can't read would be replaced by an empty one. */
+    private static void brokenFile() {
+        try {
+            Path folder = Files.createTempDirectory("lexiscope"), file = folder.resolve("lexiscope_progress.dat");
+            WorldFile.putAside(file);
+            equal(names(folder), List.of(), "no file, nothing to do");
+            CompoundTag all = new CompoundTag(), data = new CompoundTag();
+            data.putInt("format", 1);
+            all.put("data", data);
+            NbtIo.writeCompressed(all, file);
+            byte[] good = Files.readAllBytes(file);
+            WorldFile.putAside(file);
+            equal(names(folder), List.of("lexiscope_progress.dat"), "a good one stays");
+            data.putInt("format", 99);
+            NbtIo.writeCompressed(all, file);
+            WorldFile.putAside(file);
+            equal(names(folder), List.of("lexiscope_progress.dat"), "and so does one of a newer version");
+            List<byte[]> broken = List.of(new byte[0], "nonsense".getBytes(), Arrays.copyOf(good, good.length / 2), new byte[500]);
+            for (byte[] one : broken) {
+                Files.write(file, one);
+                WorldFile.putAside(file);
+                that(!Files.exists(file), "put aside");
+            }
+            NbtIo.writeCompressed(new CompoundTag(), file); // can be read, but there is nothing in it
+            WorldFile.putAside(file);
+            equal(names(folder), List.of("lexiscope_progress.dat.broken-1", "lexiscope_progress.dat.broken-2", "lexiscope_progress.dat.broken-3", "lexiscope_progress.dat.broken-4", "lexiscope_progress.dat.broken-5"), "every one is kept");
+            for (int i = 0; i < broken.size(); i++) that(Arrays.equals(Files.readAllBytes(folder.resolve("lexiscope_progress.dat.broken-" + (i + 1))), broken.get(i)), "unchanged");
+            for (String name : names(folder)) Files.delete(folder.resolve(name));
+            Files.delete(folder);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static List<String> names(Path folder) throws IOException {
+        try (var files = Files.list(folder)) {
+            return files.map(one -> one.getFileName().toString()).sorted().toList();
+        }
     }
 
     private interface Test {

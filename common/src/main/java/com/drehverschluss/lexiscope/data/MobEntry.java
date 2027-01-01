@@ -5,6 +5,7 @@ import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +24,7 @@ public record MobEntry(
         Optional<ResourceLocation> dimension,
         Optional<Place> location,
         Optional<List<Place>> locations,
+        Optional<List<Place>> moreLocations,
         Optional<Integer> tier,
         Map<ResourceLocation, Range> baseAttributes,
         Optional<List<AttackKind>> attack,
@@ -34,7 +36,7 @@ public record MobEntry(
         Optional<Boolean> hidden) {
 
     /** Every field a file can have. Anything else is probably a typo. */
-    static final Set<String> FIELDS = Set.of("entity", "dimension", "location", "locations", "tier", "base_attributes", "attack", "loot_tables",
+    static final Set<String> FIELDS = Set.of("entity", "dimension", "location", "locations", "more_locations", "tier", "base_attributes", "attack", "loot_tables",
             "extra_drops", "quests", "model", "accepted", "hidden");
 
     public static final Codec<MobEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -42,6 +44,7 @@ public record MobEntry(
             ResourceLocation.CODEC.optionalFieldOf("dimension").forGetter(MobEntry::dimension),
             Place.CODEC.optionalFieldOf("location").forGetter(MobEntry::location),
             Place.CODEC.listOf().optionalFieldOf("locations").forGetter(MobEntry::locations),
+            Place.CODEC.listOf().optionalFieldOf("more_locations").forGetter(MobEntry::moreLocations),
             Codec.intRange(1, 6).optionalFieldOf("tier").forGetter(MobEntry::tier),
             Codec.unboundedMap(Codec.STRING.comapFlatMap(MobEntry::attribute, ResourceLocation::toString), Range.CODEC)
                     .optionalFieldOf("base_attributes", Map.of()).forGetter(MobEntry::baseAttributes),
@@ -70,7 +73,7 @@ public record MobEntry(
         attributes.putAll(later.baseAttributes);
         // "location" and "locations" answer the same question, so a later file with one of them replaces both.
         boolean moved = later.location.isPresent() || later.locations.isPresent();
-        return new MobEntry(entity, later.dimension.or(() -> dimension), moved ? later.location : location, moved ? later.locations : locations,
+        return new MobEntry(entity, later.dimension.or(() -> dimension), moved ? later.location : location, moved ? later.locations : locations, later.moreLocations.or(() -> moreLocations),
                 later.tier.or(() -> tier), Map.copyOf(attributes), later.attack.or(() -> attack), later.lootTables.or(() -> lootTables),
                 later.extraDrops.or(() -> extraDrops), later.quests.or(() -> quests), later.model.or(() -> model), later.accepted.or(() -> accepted),
                 later.hidden.or(() -> hidden));
@@ -80,7 +83,16 @@ public record MobEntry(
     public Optional<List<Place>> places() {
         if (location.isEmpty() && locations.isEmpty()) return Optional.empty();
         return Optional.of(Stream.concat(location.stream(), locations.stream().flatMap(List::stream))
-                .map(place -> new Place(place.type, place.id, place.dimension.or(() -> dimension))).distinct().toList());
+                .map(this::inDimension).distinct().toList());
+    }
+
+    /** In addition to what Lexiscope finds, for mobs that also appear by code. Does not matter if {@link #places} knows something. */
+    public List<Place> morePlaces() {
+        return moreLocations.orElse(List.of()).stream().map(this::inDimension).toList();
+    }
+
+    private Place inDimension(Place place) {
+        return new Place(place.type, place.id, place.dimension.or(() -> dimension));
     }
 
     /** Where a mob can be found. {@code structure} and {@code biome} need an id. */
@@ -112,14 +124,27 @@ public record MobEntry(
     /**
      * A drop that is in no loot table, because the code of the mob gives it.
      *
+     * @param chance 0 for something that never comes in a usual kill, then the note should say when
      * @param note something to know about it, a translation key or plain text
+     * @param equipment the mob wears or holds it. The chance is the one for a drop, so without those that don't have it
      */
-    public record ExtraDrop(ResourceLocation item, float chance, Range count, Optional<String> note) {
+    public record ExtraDrop(ResourceLocation item, float chance, Range count, Optional<String> note, Optional<Equipped> equipment) {
         public static final Codec<ExtraDrop> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 ResourceLocation.CODEC.fieldOf("item").forGetter(ExtraDrop::item),
                 Codec.floatRange(0, 1).optionalFieldOf("chance", 1F).forGetter(ExtraDrop::chance),
                 Range.CODEC.optionalFieldOf("count", Range.of(1)).forGetter(ExtraDrop::count),
-                Codec.STRING.optionalFieldOf("note").forGetter(ExtraDrop::note)).apply(instance, ExtraDrop::new));
+                Codec.STRING.optionalFieldOf("note").forGetter(ExtraDrop::note),
+                StringRepresentable.fromEnum(Equipped::values).optionalFieldOf("equipment").forGetter(ExtraDrop::equipment)).apply(instance, ExtraDrop::new));
+
+        /** Which of the mobs have it. */
+        public enum Equipped implements StringRepresentable {
+            ALWAYS, SOMETIMES;
+
+            @Override
+            public String getSerializedName() {
+                return name().toLowerCase(Locale.ROOT);
+            }
+        }
     }
 
     /** Corrections for the picture of the mob. */

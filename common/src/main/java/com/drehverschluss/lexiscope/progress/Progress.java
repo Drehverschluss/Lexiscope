@@ -16,8 +16,6 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.datafix.DataFixTypes;
-import net.minecraft.world.level.saveddata.SavedData;
 
 /** The progress of all players, kept in the world ({@code data/lexiscope_progress.dat}). Mobs of a mod that is gone stay in it. */
 public final class Progress extends WorldFile {
@@ -37,7 +35,7 @@ public final class Progress extends WorldFile {
     }
 
     public static Progress of(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(Progress::new, (tag, registries) -> load(tag), DataFixTypes.SAVED_DATA_COMMAND_STORAGE), NAME);
+        return open(server, NAME, Progress::new, Progress::load);
     }
 
     public static Progress load(CompoundTag tag) {

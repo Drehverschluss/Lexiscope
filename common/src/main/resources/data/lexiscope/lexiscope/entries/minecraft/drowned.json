@@ -5,5 +5,14 @@
       "min": 3,
       "max": 11
     }
-  }
+  },
+  "extra_drops": [
+    { "item": "minecraft:nautilus_shell", "chance": 0.03, "equipment": "sometimes" },
+    { "item": "minecraft:trident", "chance": 0.0053125, "equipment": "sometimes" },
+    { "item": "minecraft:fishing_rod", "chance": 0.0031875, "equipment": "sometimes" }
+  ],
+  "more_locations": [
+    { "type": "structure", "id": "minecraft:ocean_ruin_cold", "dimension": "minecraft:overworld" },
+    { "type": "structure", "id": "minecraft:ocean_ruin_warm", "dimension": "minecraft:overworld" }
+  ]
 }

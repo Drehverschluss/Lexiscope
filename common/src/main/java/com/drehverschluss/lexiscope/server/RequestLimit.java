@@ -24,8 +24,4 @@ public final class RequestLimit {
     void forget(UUID player) {
         states.remove(player);
     }
-
-    void clear() {
-        states.clear();
-    }
 }

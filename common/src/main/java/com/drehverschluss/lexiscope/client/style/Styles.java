@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import javax.annotation.Nullable;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -86,7 +87,7 @@ public final class Styles {
 
     /** The style to draw with. */
     public static Style active() {
-        ResourceLocation led = leader.get();
+        ResourceLocation led = led();
         return find(led == null ? ClientServices.CLIENT.style() : led.toString());
     }
 
@@ -103,7 +104,19 @@ public final class Styles {
     }
 
     public static boolean canChoose() {
-        return leader.get() == null;
+        return led() == null;
+    }
+
+    /** An error of the other mod only takes away its own say. */
+    @Nullable
+    private static ResourceLocation led() {
+        try {
+            return leader.get();
+        } catch (RuntimeException | LinkageError e) {
+            leader = () -> null;
+            Constants.LOG.error("Lexiscope: the style is not given by another mod any more until the next start, it throws an error", e);
+            return null;
+        }
     }
 
     public static void choose(Style style) {

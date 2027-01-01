@@ -272,6 +272,8 @@ final class StyleTests {
                 that(!Styles.canChoose(), "then nobody can choose here");
                 Styles.follow(() -> id("other:unknown"));
                 equal(Styles.active().id(), Styles.ORIGINAL, "a style Lexiscope doesn't have");
+                Styles.follow(() -> { throw new NoSuchMethodError("thrown on purpose by the test"); });
+                that(Styles.canChoose(), "a mod in another version only loses its own say");
             } finally {
                 Styles.follow(() -> null);
             }

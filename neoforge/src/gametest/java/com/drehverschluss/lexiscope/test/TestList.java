@@ -64,6 +64,7 @@ public final class TestList {
 
     /** Every test runs within one tick, so no two tests ever see each other. */
     static void add(String name, Consumer<GameTestHelper> test) {
+        if (!name.startsWith(System.getProperty("lexiscope.only", ""))) return;
         TESTS.add(new TestFunction("lexiscope", name, TestMod.ID + ":empty", 100, 0, true, helper -> {
             try {
                 test.accept(helper);
@@ -102,6 +103,7 @@ public final class TestList {
         ScreenTests.register();
         DropTests.register();
         MobTests.register();
+        EquipmentTests.register();
         return TESTS;
     }
 
@@ -139,18 +141,20 @@ public final class TestList {
                   "entity": "minecraft:blaze", "dimension": "minecraft:the_nether", "tier": 6, "attack": "melee", "hidden": false,
                   "location": { "type": "structure", "id": "minecraft:fortress" },
                   "locations": [{ "type": "structure", "id": "minecraft:fortress", "dimension": "minecraft:the_nether" }, { "type": "summoned" }, { "type": "natural" }, { "type": "biome", "id": "minecraft:plains" }],
+                  "more_locations": [{ "type": "structure", "id": "minecraft:stronghold" }],
                   "base_attributes": { "max_health": 450, "minecraft:generic.armor": 2, "attack_damage": { "min": 12, "max": 14 }, "some_mod:power": 3 },
                   "loot_tables": ["minecraft:chests/simple_dungeon"],
-                  "extra_drops": [{ "item": "minecraft:nether_star", "chance": 0.5, "count": 2, "note": "note" }, { "item": "minecraft:dragon_egg" }],
+                  "extra_drops": [{ "item": "minecraft:nether_star", "chance": 0.5, "count": 2, "note": "note", "equipment": "sometimes" }, { "item": "minecraft:dragon_egg" }],
                   "quests": ["44CE8B132B901F07"], "model": { "scale": 1.5, "offset": [1, -2], "rotation": 90 }, "accepted": ["no_treasure_pool"]
                 }""").get(id("minecraft:blaze")).entry();
         equal(entry.tier().orElse(0), 6, "tier");
         equal(entry.locations().orElseThrow().size(), 4, "locations");
+        equal(entry.morePlaces(), List.of(new MobEntry.Place(MobEntry.Place.Kind.STRUCTURE, Optional.of(id("minecraft:stronghold")), Optional.of(id("minecraft:the_nether")))), "more locations, in the dimension of the entry");
         equal(entry.baseAttributes().get(id("minecraft:generic.max_health")), Range.of(450), "short attribute name");
         equal(entry.baseAttributes().get(id("minecraft:generic.attack_damage")), new Range(12, 14), "range");
         that(entry.baseAttributes().containsKey(id("some_mod:power")), "attribute of a missing mod is kept");
-        equal(entry.extraDrops().orElseThrow().get(0), new MobEntry.ExtraDrop(id("minecraft:nether_star"), 0.5F, Range.of(2), Optional.of("note")), "extra drop");
-        equal(entry.extraDrops().orElseThrow().get(1), new MobEntry.ExtraDrop(id("minecraft:dragon_egg"), 1, Range.of(1), Optional.empty()), "extra drop with the usual values");
+        equal(entry.extraDrops().orElseThrow().get(0), new MobEntry.ExtraDrop(id("minecraft:nether_star"), 0.5F, Range.of(2), Optional.of("note"), Optional.of(MobEntry.ExtraDrop.Equipped.SOMETIMES)), "extra drop");
+        equal(entry.extraDrops().orElseThrow().get(1), new MobEntry.ExtraDrop(id("minecraft:dragon_egg"), 1, Range.of(1), Optional.empty(), Optional.empty()), "extra drop with the usual values");
         equal(entry.model().orElseThrow(), new MobEntry.Model(1.5F, List.of(1F, -2F), 90), "model");
         equal(entry.quests().orElseThrow(), List.of("44CE8B132B901F07"), "quests");
         equal(entry.accepted().orElseThrow(), List.of("no_treasure_pool"), "accepted");
@@ -371,8 +375,12 @@ public final class TestList {
         ServerPlayer player = FakePlayerFactory.getMinecraft(helper.getLevel());
         for (int wrong : new int[] {-1, Integer.MIN_VALUE, Integer.MAX_VALUE, 1_000_000}) that(server(helper).answer(player, new MobRequest(wrong, false)).isEmpty(), "unknown number " + wrong);
         for (String one : List.of("minecraft:player", "minecraft:armor_stand", "minecraft:arrow", "minecraft:giant", "broken", "five_b"))
-            that(server(helper).answer(player, MobRequest.of(BuiltInRegistries.ENTITY_TYPE.get(id(one)))).isEmpty(), "not in the list: " + one);
-        that(server(helper).answer(player, MobRequest.of(EntityType.COW)).isPresent(), "a cow is fine");
+            that(server(helper).answer(player, request(BuiltInRegistries.ENTITY_TYPE.get(id(one)))).isEmpty(), "not in the list: " + one);
+        that(server(helper).answer(player, request(EntityType.COW)).isPresent(), "a cow is fine");
+    }
+
+    private static MobRequest request(EntityType<?> type) {
+        return new MobRequest(EntryKey.of(type), false);
     }
 
     private static void limit() {
@@ -402,15 +410,16 @@ public final class TestList {
             equal(ClientCodex.state(), ClientCodex.State.READY, "with the list");
             ClientCodex.ask(EntryKey.of(EntityType.COW), false);
             ClientCodex.ask(EntryKey.of(EntityType.COW), false);
-            equal(sent, List.of(MobRequest.of(EntityType.COW)), "asks once, and never a server without Lexiscope");
+            equal(sent, List.of(request(EntityType.COW)), "asks once, and never a server without Lexiscope");
             ClientCodex.receive(new KillCounts(Map.of(BuiltInRegistries.ENTITY_TYPE.getId(EntityType.COW), 7, 1_000_000, 3)));
             equal(ClientCodex.kills(EntryKey.of(EntityType.COW)), 7, "kills");
             ClientCodex.receive(new KillCounts(Map.of(EntryKey.group(0), 4)));
             equal(ClientCodex.kills(EntryKey.group(0)), 4, "kills of a special entry");
-            ClientCodex.receive(server(helper).answer(FakePlayerFactory.getMinecraft(helper.getLevel()), MobRequest.of(EntityType.COW)).orElseThrow());
+            ClientCodex.receive(server(helper).answer(FakePlayerFactory.getMinecraft(helper.getLevel()), request(EntityType.COW)).orElseThrow());
             equal(ClientCodex.details(EntryKey.of(EntityType.COW)).orElseThrow().strength().orElseThrow().health(), Range.of(10), "details");
             ClientCodex.receive(server(helper).list());
             that(ClientCodex.details(EntryKey.of(EntityType.COW)).isEmpty(), "a new list throws the old details away");
+            equal(ClientCodex.kills(EntryKey.group(0)), 0, "after /reload this number can belong to another special entry");
         } finally {
             ClientCodex.left();
         }

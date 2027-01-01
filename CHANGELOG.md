@@ -26,6 +26,9 @@
 - Drops of normal mobs for the place you are in. What doesn't drop there stays in gray, with the reason, like "Only in The Nether". Other known conditions are written out as well, like "If a skeleton kills it".
 - Items with the same name that only come one at a time share a line, like the music discs of a creeper.
 - Drops that depend on the size or color of a mob: slimes, magma cubes and sheep.
+- Equipment: what a mob wears or holds shows with its drops, with the exact chance if every one of them has it, and with a note if only some do. Also heads by charged creepers and other items only the code of the game gives.
+- `more_locations` in data pack files adds places to the ones Lexiscope finds.
+- A file of Lexiscope in the world that can't be read is kept instead of being overwritten.
 - Special entries that stand for several mobs, with a counter of their own, from data packs.
 - Rules in data packs for loot that a script or mod gives to all hostile mobs, with chances for different sources and places.
 - Optional: players unlock strength and drops of normal mobs by kills, everybody alone. Off by default, in the new server config or with `/lexiscope unlocking`. The steps can be changed with data packs, and the server never sends what is still hidden.

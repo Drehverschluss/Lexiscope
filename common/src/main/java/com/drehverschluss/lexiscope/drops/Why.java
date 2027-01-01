@@ -24,6 +24,8 @@ public record Why(Kind kind, List<String> what) {
         /** Only if one of these mobs kills it. */
         KILLER(false),
         LIGHTNING(false),
+        /** Only from the one that leads a patrol or a raid. */
+        CAPTAIN(false),
         /** Something nobody has words for. */
         CONDITIONS(false);
 
@@ -39,7 +41,7 @@ public record Why(Kind kind, List<String> what) {
         }
     }
 
-    static final Why PLACE = new Why(Kind.PLACE, List.of()), CONDITIONS = new Why(Kind.CONDITIONS, List.of());
+    static final Why PLACE = new Why(Kind.PLACE, List.of()), CONDITIONS = new Why(Kind.CONDITIONS, List.of()), CAPTAIN = new Why(Kind.CAPTAIN, List.of());
 
     public static final StreamCodec<FriendlyByteBuf, Why> STREAM_CODEC = StreamCodec.of((to, why) -> {
         to.writeByte(why.kind.ordinal());

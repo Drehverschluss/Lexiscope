@@ -143,7 +143,7 @@ public final class TemplateSearch {
         if (!Files.exists(file)) return null;
         try {
             JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-            if (json.get("format").getAsInt() != FORMAT || !json.get("fingerprint").getAsString().equals(fingerprint)) return null;
+            if (json.get("format").getAsInt() != FORMAT || !json.has("fingerprint") || !json.get("fingerprint").getAsString().equals(fingerprint)) return null;
             Map<ResourceLocation, Set<ResourceLocation>> places = new HashMap<>();
             for (var mob : json.getAsJsonObject("structures").entrySet()) {
                 Set<ResourceLocation> structures = new TreeSet<>();

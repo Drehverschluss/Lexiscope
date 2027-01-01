@@ -139,7 +139,12 @@ public final class CodexServer {
     }
 
     private void sendList() {
-        server.getPlayerList().getPlayers().forEach(player -> Services.NETWORK.sendToPlayer(player, list));
+        server.getPlayerList().getPlayers().forEach(this::sendList);
+    }
+
+    /** With the kills: in a new list a special entry can have the number of another one. */
+    private void sendList(ServerPlayer player) {
+        if (Services.NETWORK.sendToPlayer(player, list)) sendKills(player, codex.entries(), true);
     }
 
     /** After {@code /reload}, when files and tags are in place. */
@@ -154,8 +159,7 @@ public final class CodexServer {
     /** While the player is joining, before the game counts anything. */
     public void joined(ServerPlayer player) {
         tracker.joined(player);
-        if (!Services.NETWORK.sendToPlayer(player, list)) return;
-        sendKills(player, codex.entries(), true);
+        sendList(player);
     }
 
     public void left(ServerPlayer player) {

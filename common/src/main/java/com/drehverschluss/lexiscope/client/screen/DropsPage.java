@@ -8,6 +8,8 @@ import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
 import com.drehverschluss.lexiscope.client.ui.Canvas;
 import com.drehverschluss.lexiscope.codex.Steps;
+import com.drehverschluss.lexiscope.drops.Drops;
+import com.drehverschluss.lexiscope.drops.LootOrigin;
 import com.drehverschluss.lexiscope.drops.Why;
 import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.DropItems;
@@ -138,7 +140,8 @@ final class DropsPage {
 
     /** Everything that can also be found elsewhere, line by line. @param isFirst there is nothing above it */
     private int also(MobDrops drops, List<Integer> also, int y, boolean isFirst) {
-        if (also.isEmpty() && (isFirst || tables.isEmpty())) return y;
+        // In the view of loot tables it can also be the place for the own table. Mobs have that one further up.
+        if (also.isEmpty() && (isFirst || tables.isEmpty() || !mob.boss() || drops.lines().stream().anyMatch(MobDrops.Line::only))) return y;
         if (isFirst) return lines(drops, also, MOST_ALSO, "also", own(title(ScreenTexts.text("drops.all"), y, true)), false);
         canvas.text(ScreenTexts.text("drops.also"), body.x(), y, canvas.text, StyleColor.PAGE_NOTE);
         y += canvas.text.capitals() + canvas.size(8);
@@ -161,7 +164,7 @@ final class DropsPage {
             back(place, host.open().equals(key), true);
             id(use.table(), body.x() + canvas.size(4), y + (height - canvas.small.capitals()) / 2, body.width() - canvas.size(8), use.problems() > 0);
             canvas.fill(place.x(), place.bottom() - canvas.line, place.width(), canvas.line, StyleColor.PAGE_LINE);
-            spot(place, () -> host.toggle(table(key, use.table(), from(use))));
+            spot(place, () -> host.toggle(table(key, use.table(), use.origin(), from(use))));
             y += height;
         }
         return y + canvas.size(12);
@@ -255,33 +258,37 @@ final class DropsPage {
 
     /** Single items side by side below the model. */
     private ItemsPanel all(MobDrops drops, List<Integer> which, String key) {
-        return items(drops, which, "more/" + key, ScreenTexts.text("drops." + key), "");
+        return items(drops, which, "more/" + key, ScreenTexts.text("drops." + key), "", ScreenTexts.text("drops.sometimes"));
     }
 
-    private ItemsPanel items(MobDrops drops, List<Integer> which, String key, String title, String note) {
+    /** @param unknown in place of a chance */
+    private ItemsPanel items(MobDrops drops, List<Integer> which, String key, String title, String note, String unknown) {
         List<DropItems.Entry> all = which.stream().map(i -> drops.lines().get(i)).map(line -> new DropItems.Entry(line.item(), line.chance(), 0)).toList();
         Optional<ItemsPanel.Content> content = Optional.of(new ItemsPanel.Content(all, List.of()));
-        return new ItemsPanel(key, title, note, this::chance, () -> content);
+        return new ItemsPanel(key, title, note, this::chance, unknown, () -> content);
     }
 
-    /** @param group more than one for items with the same name of which only one comes */
+    /** @param group more than one for items with the same name of which only one comes, and for equipment that is equally likely */
     private int line(MobDrops drops, List<Integer> group, int y, boolean isQuiet) {
         int index = group.getFirst(), count = group.size();
         MobDrops.Line line = drops.lines().get(index);
-        String name = count > 1 ? line.item().getHoverName().getString() : Panel.name(line.item()), oneOf = count > 1 ? ScreenTexts.text("drops.one_of", count) : "";
+        // Somebody can wear several things at once, so their chances don't add up.
+        boolean isWorn = line.worn() != Drops.Worn.NO, isEach = isWorn && count > 1 && line.chance().isPresent();
+        String name = count == 1 ? Panel.name(line.item()) : isWorn ? ScreenTexts.text("drops.equipment." + line.worn().key() + ".name") : line.item().getHoverName().getString();
+        String oneOf = count == 1 ? "" : ScreenTexts.text(isEach ? "drops.each_of" : isWorn ? "drops.items" : "drops.one_of", count);
         Optional<LootView.Use> use = tables.filter(view -> index < view.lines().size()).map(view -> view.uses().get(view.lines().get(index)));
         boolean isElsewhere = line.why().filter(why -> why.kind().isPlace).isPresent();
         String variants = line.variants().stream().map(ScreenTexts::words).collect(Collectors.joining(", "));
         String note = !line.note().isEmpty() ? ScreenTexts.words(line.note()) : line.why().isPresent() ? ScreenTexts.why(line.why().get()) : !variants.isEmpty() ? ScreenTexts.text("drops.variants", variants)
-                : line.chance().isEmpty() ? ScreenTexts.text("drops.sometimes") : "";
+                : isWorn ? ScreenTexts.text("drops.equipment." + line.worn().key()) : line.chance().isEmpty() ? ScreenTexts.text("drops.sometimes") : "";
         // The own table already stands below the heading.
         boolean isOther = use.isPresent() && tables.get().lines().get(index) > 0;
         String source = isOther ? use.get().table().isEmpty() ? use.get().from() : use.get().table() : "";
         String key = "line/" + index, amount = line.max() > 1 ? "×" + (line.min() == line.max() ? line.min() : line.min() + "–" + line.max()) : "";
-        String value = isElsewhere ? ScreenTexts.text("drops.not_here") : line.chance().map(chance -> chance(Math.min(1, chance * count))).orElse("–");
+        String value = isElsewhere ? ScreenTexts.text("drops.not_here") : line.chance().map(chance -> chance(isEach ? chance : Math.min(1, chance * count))).orElse("–");
         boolean all = host.showsTables(), hasUses = mob.boss() ? line.only() : line.makes() > 0 || line.trims();
-        Runnable click = use.isPresent() ? () -> host.toggle(table(key, use.get().table(), from(use.get())))
-                : count > 1 ? () -> host.toggle(items(drops, group, key, name, note.isEmpty() ? oneOf : oneOf + ", " + note))
+        Runnable click = use.isPresent() ? () -> host.toggle(table(key, use.get().table(), use.get().origin(), from(use.get())))
+                : count > 1 ? () -> host.toggle(items(drops, group, key, name, note.isEmpty() ? oneOf : oneOf + ", " + note, note))
                 : hasUses ? () -> host.toggle(new UsesPanel(key, line.item(), line.trims(), () -> ClientDrops.items(mob.key(), What.MADE, index, all))) : null;
         List<Component> hover = new ArrayList<>(line.why().map(DropsPage::names).orElse(List.of()));
         if (count > 1 && use.isEmpty()) hover.add(Component.translatable("lexiscope.screen.drops.row.hover"));
@@ -312,8 +319,8 @@ final class DropsPage {
         if (table.isEmpty() && row.kinds() > 0) hover.add(Component.translatable("lexiscope.screen.drops.row.hover"));
         String below = row.chance().map(chance -> isCertain ? value : ScreenTexts.text("drops.per_kill_short", chance(chance))).orElse(isAway ? value : "");
         boolean all = host.showsTables();
-        Runnable click = table.isPresent() ? () -> host.toggle(table(key, table.get().table(), inside(table.get())))
-                : row.kinds() == 0 ? null : () -> host.toggle(new ItemsPanel(key, name, below.isEmpty() || note.isEmpty() ? below + note : below + ", " + note, this::chance, () -> ClientDrops.items(mob.key(), What.ROW, index, all).map(items -> new ItemsPanel.Content(items.items(), items.filters()))));
+        Runnable click = table.isPresent() ? () -> host.toggle(table(key, table.get().table(), LootOrigin.OWN, inside(table.get())))
+                : row.kinds() == 0 ? null : () -> host.toggle(new ItemsPanel(key, name, below.isEmpty() || note.isEmpty() ? below + note : below + ", " + note, this::chance, ScreenTexts.text("drops.sometimes"), () -> ClientDrops.items(mob.key(), What.ROW, index, all).map(items -> new ItemsPanel.Content(items.items(), items.filters()))));
         return entry(new Entry(key, row.icon(), false, name, "", note, value, table.map(LootView.Row::table).orElse(""), true, table.isPresent() && table.get().problems() > 0, canvas.size(36), false, isAway, hover, click), y);
     }
 
@@ -391,8 +398,8 @@ final class DropsPage {
 
     // ------------------------------------------------------------ loot tables
 
-    private TablePanel table(String key, String table, String from) {
-        return new TablePanel(key, mob, table, from, locale, host::copy, other -> host.open(table(key, other, ScreenTexts.text("tables.inside", table))));
+    private TablePanel table(String key, String table, LootOrigin origin, String from) {
+        return new TablePanel(key, mob, table, from, origin, locale, host::copy, other -> host.open(table(key, other, LootOrigin.OWN, ScreenTexts.text("tables.inside", table))));
     }
 
     private static String from(LootView.Use use) {

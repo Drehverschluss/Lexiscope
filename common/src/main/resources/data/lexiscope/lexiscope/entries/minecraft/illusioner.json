@@ -1,5 +1,8 @@
 {
   "entity": "minecraft:illusioner",
   "attack": "ranged",
-  "locations": []
+  "locations": [],
+  "extra_drops": [
+    { "item": "minecraft:bow", "chance": 0.085, "equipment": "always" }
+  ]
 }

@@ -1,4 +1,7 @@
 {
   "entity": "minecraft:skeleton",
-  "attack": "ranged"
+  "attack": "ranged",
+  "extra_drops": [
+    { "item": "minecraft:skeleton_skull", "chance": 0, "note": "lexiscope.drop.charged_creeper" }
+  ]
 }

@@ -1,0 +1,12 @@
+{
+  "entity": "minecraft:fox",
+  "extra_drops": [
+    { "item": "minecraft:wheat", "chance": 0.04, "equipment": "sometimes" },
+    { "item": "minecraft:leather", "chance": 0.04, "equipment": "sometimes" },
+    { "item": "minecraft:feather", "chance": 0.04, "equipment": "sometimes" },
+    { "item": "minecraft:egg", "chance": 0.03, "equipment": "sometimes" },
+    { "item": "minecraft:rabbit_foot", "chance": 0.02, "equipment": "sometimes" },
+    { "item": "minecraft:rabbit_hide", "chance": 0.02, "equipment": "sometimes" },
+    { "item": "minecraft:emerald", "chance": 0.01, "equipment": "sometimes" }
+  ]
+}

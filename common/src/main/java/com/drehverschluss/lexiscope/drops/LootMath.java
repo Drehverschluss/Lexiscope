@@ -560,10 +560,14 @@ final class LootMath {
     /** What the game wants to have instead of a kill by a player. */
     private static Why why(JsonObject condition) {
         if (!(condition.get("predicate") instanceof JsonObject predicate)) return Why.CONDITIONS;
-        if (type(condition, "condition").equals("entity_properties")) return type(condition, "entity").contains("attacker") || type(condition, "entity").contains("killer") ? killer(predicate) : Why.CONDITIONS;
+        if (type(condition, "condition").equals("entity_properties")) return type(condition, "entity").contains("attacker") || type(condition, "entity").contains("killer") ? killer(predicate) : isCaptain(predicate) ? Why.CAPTAIN : Why.CONDITIONS;
         for (JsonObject tag : objects(predicate.get("tags"))) if (type(tag, "id").equals("is_lightning") && tag.has("expected") && tag.get("expected").getAsBoolean()) return new Why(Why.Kind.LIGHTNING, List.of());
         for (String by : List.of("source_entity", "direct_entity")) if (predicate.get(by) instanceof JsonObject who) return killer(who);
         return Why.CONDITIONS;
+    }
+
+    private static boolean isCaptain(JsonObject mob) {
+        return mob.get("type_specific") instanceof JsonObject specific && type(specific, "type").equals("raider") && specific.has("is_captain") && specific.get("is_captain").getAsBoolean();
     }
 
     /** A variant stands behind the id, like {@code minecraft:frog/warm}. */

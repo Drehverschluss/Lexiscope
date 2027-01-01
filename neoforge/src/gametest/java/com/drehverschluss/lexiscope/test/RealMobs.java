@@ -1,11 +1,13 @@
 package com.drehverschluss.lexiscope.test;
 
 import static com.drehverschluss.lexiscope.test.Check.equal;
+import static com.drehverschluss.lexiscope.test.Check.that;
 
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.drops.DropBook;
 import com.drehverschluss.lexiscope.strength.Strength;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -44,7 +46,12 @@ final class RealMobs {
         int chunks = level.getChunkSource().getLoadedChunksCount();
         try {
             Codex codex = Codex.build(level, Set.of());
-            for (CodexMob mob : codex.mobs()) TestList.server(helper).strength(mob, level, helper.absolutePos(BlockPos.ZERO), null);
+            DropBook drops = new DropBook(level.getServer(), codex);
+            drops.finish();
+            for (CodexMob mob : codex.mobs()) {
+                TestList.server(helper).strength(mob, level, helper.absolutePos(BlockPos.ZERO), null);
+                that(drops.of(mob).isPresent(), "no drops of " + mob.id());
+            }
         } finally {
             NeoForge.EVENT_BUS.unregister(watch);
         }

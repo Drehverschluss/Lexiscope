@@ -117,9 +117,9 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
     private static Optional<MobEntry> read(Source source) {
         JsonElement json;
         try {
-            json = JsonParser.parseString(source.json);
+            json = parse(source.json);
         } catch (JsonParseException e) {
-            return broken(source.file, source.pack, "not valid JSON, " + firstLine(e.getCause() == null ? e.getMessage() : e.getCause().getMessage()));
+            return broken(source.file, source.pack, e.getMessage());
         }
         var result = MobEntry.CODEC.parse(JsonOps.INSTANCE, json);
         if (result.error().isPresent()) return broken(source.file, source.pack, field(json) + firstLine(result.error().get().message()));
@@ -147,6 +147,16 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
     private static Optional<MobEntry> broken(ResourceLocation file, String pack, String reason) {
         Constants.LOG.error("Lexiscope: ignoring the file {} (pack {}): {}", FILES.idToFile(file), pack, reason);
         return Optional.empty();
+    }
+
+    /** The message of the error is one that can be shown. */
+    static JsonElement parse(String text) {
+        if (text.isBlank()) throw new JsonParseException("the file is empty");
+        try {
+            return JsonParser.parseString(text);
+        } catch (JsonParseException e) {
+            throw new JsonParseException("not valid JSON, " + firstLine(e.getCause() == null ? e.getMessage() : e.getCause().getMessage()), e);
+        }
     }
 
     static String firstLine(String text) {

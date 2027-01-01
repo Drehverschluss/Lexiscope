@@ -15,8 +15,6 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.datafix.DataFixTypes;
-import net.minecraft.world.level.saveddata.SavedData;
 
 /** What Lexiscope has learned by watching, the same for all players of a world ({@code data/lexiscope_knowledge.dat}). */
 public final class WorldKnowledge extends WorldFile {
@@ -28,7 +26,7 @@ public final class WorldKnowledge extends WorldFile {
     private final Map<ResourceLocation, Adjustment> adjustments = new HashMap<>();
 
     public static WorldKnowledge of(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(WorldKnowledge::new, (tag, registries) -> load(tag), DataFixTypes.SAVED_DATA_COMMAND_STORAGE), NAME);
+        return open(server, NAME, WorldKnowledge::new, WorldKnowledge::load);
     }
 
     public static WorldKnowledge load(CompoundTag tag) {

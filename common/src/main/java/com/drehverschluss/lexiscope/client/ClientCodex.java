@@ -61,9 +61,10 @@ public final class ClientCodex {
         ClientDrops.clear();
     }
 
-    /** A new list also means that files have changed, so the old details are gone. */
+    /** A new list also means that files have changed, so the old details are gone. The kills follow right behind it. */
     public static void receive(CodexList list) {
         lines = list.lines();
+        KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
         OLD.clear();

@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:cave_spider",
+  "more_locations": [
+    { "type": "structure", "id": "minecraft:mineshaft", "dimension": "minecraft:overworld" },
+    { "type": "structure", "id": "minecraft:mineshaft_mesa", "dimension": "minecraft:overworld" }
+  ]
+}

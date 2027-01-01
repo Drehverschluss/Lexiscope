@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:silverfish",
+  "more_locations": [
+    { "type": "structure", "id": "minecraft:stronghold", "dimension": "minecraft:overworld" }
+  ]
+}

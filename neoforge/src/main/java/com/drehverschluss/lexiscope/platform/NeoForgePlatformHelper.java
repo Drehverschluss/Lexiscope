@@ -11,17 +11,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
-import net.neoforged.fml.loading.FMLLoader;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforgespi.language.IModFileInfo;
 import net.neoforged.neoforgespi.language.IModInfo;
 
 public class NeoForgePlatformHelper implements IPlatformHelper {
-    @Override
-    public String getPlatformName() {
-        return "NeoForge";
-    }
-
     @Override
     public boolean isModLoaded(String modId) {
         return ModList.get().isLoaded(modId);
@@ -62,10 +56,5 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
     @Override
     public List<String> modVersions() {
         return ModList.get().getMods().stream().map(mod -> mod.getModId() + "=" + mod.getVersion()).toList();
-    }
-
-    @Override
-    public boolean isDevelopmentEnvironment() {
-        return !FMLLoader.isProduction();
     }
 }

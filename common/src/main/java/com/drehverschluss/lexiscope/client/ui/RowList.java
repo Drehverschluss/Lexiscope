@@ -20,10 +20,6 @@ public final class RowList {
         scroller.fit(ROWS, Mth.positiveCeilDiv(count, columns));
     }
 
-    public int columns() {
-        return columns;
-    }
-
     /** Scrolls until this one can be seen. */
     public void show(int index) {
         if (index >= 0) scroller.show(index / columns);

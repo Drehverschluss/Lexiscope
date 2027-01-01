@@ -133,7 +133,7 @@ public final class ScreenTexts {
         if (names.size() > 2) some = text("place.and_more", some, names.size() - 2);
         return switch (why.kind()) {
             case WORDS, LEVEL -> why.kind() == Why.Kind.LEVEL ? text("why.level", some) : StringUtils.capitalize(some);
-            case PLACE, LIGHTNING, CONDITIONS -> text("why." + why.kind().key());
+            case PLACE, LIGHTNING, CAPTAIN, CONDITIONS -> text("why." + why.kind().key());
             default -> names.isEmpty() ? text("why.place") : text("why." + why.kind().key(), some);
         };
     }

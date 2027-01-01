@@ -1,4 +1,7 @@
 {
   "entity": "minecraft:pillager",
-  "attack": "ranged"
+  "attack": "ranged",
+  "more_locations": [
+    { "type": "natural", "dimension": "minecraft:overworld" }
+  ]
 }

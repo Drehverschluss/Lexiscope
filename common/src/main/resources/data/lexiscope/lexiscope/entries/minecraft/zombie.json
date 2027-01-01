@@ -5,5 +5,8 @@
       "min": 3,
       "max": 8
     }
-  }
+  },
+  "extra_drops": [
+    { "item": "minecraft:zombie_head", "chance": 0, "note": "lexiscope.drop.charged_creeper" }
+  ]
 }

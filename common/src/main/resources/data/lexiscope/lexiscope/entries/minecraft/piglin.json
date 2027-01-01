@@ -9,5 +9,14 @@
       "min": 5,
       "max": 8
     }
-  }
+  },
+  "extra_drops": [
+    { "item": "minecraft:golden_sword", "chance": 0.034, "equipment": "sometimes" },
+    { "item": "minecraft:crossbow", "chance": 0.034, "equipment": "sometimes" },
+    { "item": "minecraft:golden_helmet", "chance": 0.0068, "equipment": "sometimes" },
+    { "item": "minecraft:golden_chestplate", "chance": 0.0068, "equipment": "sometimes" },
+    { "item": "minecraft:golden_leggings", "chance": 0.0068, "equipment": "sometimes" },
+    { "item": "minecraft:golden_boots", "chance": 0.0068, "equipment": "sometimes" },
+    { "item": "minecraft:piglin_head", "chance": 0, "note": "lexiscope.drop.charged_creeper" }
+  ]
 }

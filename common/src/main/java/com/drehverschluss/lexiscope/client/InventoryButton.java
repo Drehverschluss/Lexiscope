@@ -47,7 +47,8 @@ public final class InventoryButton extends AbstractButton {
         boolean creative = screen instanceof CreativeModeInventoryScreen;
         visible = ClientServices.CLIENT.inventoryButton() && switch (screen) {
             case CreativeModeInventoryScreen tabs -> tabs.isInventoryOpen();
-            case InventoryScreen inventory -> screen.width >= ROOM_FOR_BOOK || !inventory.getRecipeBookComponent().isVisible();
+            // The open book covers everything left of the window, in a narrow one also the window itself.
+            case InventoryScreen inventory -> !inventory.getRecipeBookComponent().isVisible() || screen.width >= ROOM_FOR_BOOK && ClientServices.CLIENT.buttonX(false) > -WIDTH / 2;
             default -> false;
         };
         setPosition(inside(left + ClientServices.CLIENT.buttonX(creative), screen.width - WIDTH), inside(top + ClientServices.CLIENT.buttonY(creative), screen.height - HEIGHT));

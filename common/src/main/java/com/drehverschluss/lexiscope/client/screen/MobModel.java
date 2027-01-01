@@ -21,6 +21,7 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EnderDragonRenderer;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
@@ -49,8 +50,7 @@ final class MobModel {
     private static final Map<EntityType<?>, Bounds> BOUNDS = new HashMap<>();
 
     private final Map<EntityType<?>, Optional<LivingEntity>> mobs = new HashMap<>();
-    /** Own buffers: whatever a broken model leaves behind is thrown away with them. */
-    /** Null while the screen is closed. */
+    /** Own buffers: whatever a broken model leaves behind is thrown away with them. Null while the screen is closed. */
     @Nullable
     private ByteBufferBuilder memory;
     private MultiBufferSource.BufferSource buffers;
@@ -66,6 +66,10 @@ final class MobModel {
     void close() {
         if (memory != null) memory.close();
         memory = null;
+        // The game remembers the last dragon it has drawn. Ours knows the world, and nobody needs that one any more after leaving it.
+        mobs.values().stream().flatMap(Optional::stream).filter(mob -> mob instanceof EnderDragon).forEach(mob -> {
+            if ((Object) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(mob) instanceof EnderDragonRenderer renderer) renderer.model.prepareMobModel(null, 0, 0, 0);
+        });
     }
 
     void turn(double pixels) {

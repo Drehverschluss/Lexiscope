@@ -4,6 +4,7 @@ import com.drehverschluss.lexiscope.client.ClientDrops;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
 import com.drehverschluss.lexiscope.client.ui.Canvas;
+import com.drehverschluss.lexiscope.drops.LootOrigin;
 import com.drehverschluss.lexiscope.drops.Problem;
 import com.drehverschluss.lexiscope.drops.TableEntry;
 import com.drehverschluss.lexiscope.network.CodexList.Line;
@@ -19,21 +20,24 @@ final class TablePanel extends Panel {
     private final Line mob;
     private final String table, from;
     private final Locale locale;
+    private final LootOrigin origin;
     private final Consumer<String> copy, open;
     private boolean showsProblems;
 
     /**
      * @param table empty for an item that is in no table
      * @param from where it comes from, already as a text
+     * @param origin only matters for an item that is in no table
      * @param copy takes an id that was clicked
      * @param open takes the id of a table inside of this one
      */
-    TablePanel(String key, Line mob, String table, String from, Locale locale, Consumer<String> copy, Consumer<String> open) {
+    TablePanel(String key, Line mob, String table, String from, LootOrigin origin, Locale locale, Consumer<String> copy, Consumer<String> open) {
         super(key);
         this.mob = mob;
         this.table = table;
         this.from = from;
         this.locale = locale;
+        this.origin = origin;
         this.copy = copy;
         this.open = open;
     }
@@ -42,7 +46,7 @@ final class TablePanel extends Panel {
     void draw(Canvas canvas, Canvas.Rect head, Canvas.Rect body, Canvas.Rect foot) {
         if (table.isEmpty()) {
             title(canvas, head, ScreenTexts.text("tables.none"), "", head.right());
-            canvas.paragraph(ScreenTexts.text(mob, "tables.none.text"), body.x(), body.y() + canvas.size(6), body.width(), canvas.text, StyleColor.LEATHER_NOTE);
+            canvas.paragraph(ScreenTexts.text(mob, origin == LootOrigin.EQUIPMENT ? "tables.equipment.text" : "tables.none.text"), body.x(), body.y() + canvas.size(6), body.width(), canvas.text, StyleColor.LEATHER_NOTE);
             foot(canvas, foot, "", StyleColor.LEATHER_NOTE, from);
             return;
         }
