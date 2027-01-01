@@ -21,4 +21,11 @@
 - Data packs can add lines like "Upgrade crystal" with the chance for a whole group of items, give loot tables to several bosses at once, and name drops that are in no table. The nether star and the dragon egg are built in.
 - A view of the loot tables behind all drops for operators and players in creative mode, with ids, weights, chances and mistakes.
 - `/lexiscope check` looks for mistakes in the drops of all bosses and writes them into a file.
-- `/lexiscope list [bosses|mobs]`, `/lexiscope info <mob>` and `/lexiscope progress reset <player> [mob]` for operators.
+- A second list for all normal mobs, with a filter for hostile mobs, animals, water and special entries. It remembers its filter, search, place and selected entry, and the screen opens with the list you used last.
+- Drops of normal mobs for the place you are in. What doesn't drop there stays in gray, with the reason, like "Only in The Nether". Other known conditions are written out as well, like "If a skeleton kills it".
+- Drops that depend on the size or color of a mob: slimes, magma cubes and sheep.
+- Special entries that stand for several mobs, with a counter of their own, from data packs.
+- Rules in data packs for loot that a script or mod gives to all hostile mobs, with chances for different sources and places.
+- Optional: players unlock strength and drops of normal mobs by kills, everybody alone. Off by default, in the new server config or with `/lexiscope unlocking`. The steps can be changed with data packs, and the server never sends what is still hidden.
+- Tags that move a mob into another group: `lexiscope:hostile`, `lexiscope:animals`, `lexiscope:water`.
+- `/lexiscope list [bosses|mobs]`, `/lexiscope info <mob>`, `/lexiscope progress reset <player> [mob]` and `/lexiscope progress set <player> <mob> <kills>` for operators.

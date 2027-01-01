@@ -1,9 +1,11 @@
 package com.drehverschluss.lexiscope.client.screen;
 
 import com.drehverschluss.lexiscope.Constants;
-import com.drehverschluss.lexiscope.client.BossList;
 import com.drehverschluss.lexiscope.client.ClientCodex;
+import com.drehverschluss.lexiscope.client.ClientDrops;
 import com.drehverschluss.lexiscope.client.DimensionIcons;
+import com.drehverschluss.lexiscope.client.EntryList;
+import com.drehverschluss.lexiscope.client.EntryList.Section;
 import com.drehverschluss.lexiscope.client.GuiScaleOverride;
 import com.drehverschluss.lexiscope.client.ItemNames;
 import com.drehverschluss.lexiscope.client.Keys;
@@ -13,10 +15,15 @@ import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleArea;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
 import com.drehverschluss.lexiscope.client.style.Styles;
+import com.drehverschluss.lexiscope.client.ui.ButtonColumn;
 import com.drehverschluss.lexiscope.client.ui.Canvas;
+import com.drehverschluss.lexiscope.client.ui.RowList;
 import com.drehverschluss.lexiscope.client.ui.Scroller;
 import com.drehverschluss.lexiscope.client.ui.SearchField;
+import com.drehverschluss.lexiscope.client.ui.Segments;
 import com.drehverschluss.lexiscope.client.ui.SlotPainter;
+import com.drehverschluss.lexiscope.codex.MobKind;
+import com.drehverschluss.lexiscope.codex.Steps;
 import com.drehverschluss.lexiscope.data.MobEntry.Model;
 import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.CodexList.Line;
@@ -24,9 +31,12 @@ import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.progress.MobProgress;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
@@ -35,18 +45,14 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/** The codex: the list of bosses, the model, and the page about the selected one. It has the size and the place of Gearscope, see {@link GuiScaleOverride}. */
+/** The codex: the lists of bosses and mobs, the model, and the page about the selected one. It has the size and the place of Gearscope, see {@link GuiScaleOverride}. */
 public final class CodexScreen extends Screen implements DropsPage.Host {
-    private static final int ROWS = 5;
-    /** More filter buttons than this can be scrolled. */
-    private static final int MOST_CHOICES = 9;
     private static final Model PLAIN = new Model(1, List.of(0F, 0F), 0);
     /** Milliseconds: details that are missing or not complete yet are asked for again, and until then nothing flickers. */
     private static final long ASK_AGAIN = 1000, PATIENCE = 400, COPIED = 1200;
@@ -64,28 +70,48 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     private final MobModel model = new MobModel();
     private SearchField search;
 
+    /** One of the lists, with everything it remembers while another one is open. */
+    private static final class Shelf {
+        private final Section section;
+        private final RowList list = new RowList();
+        private final ButtonColumn filter = new ButtonColumn();
+        private List<Line> all = List.of(), shown = List.of();
+        private List<EntryList.Choice> choices = List.of();
+        private EntryList.Choice choice = new EntryList.All();
+        private boolean onlyOpen;
+        private String search = "";
+        @Nullable
+        private Line selected;
+        /** Of the whole list. Counted again when a kill arrives. */
+        private int done;
+
+        private Shelf(Section section) {
+            this.section = section;
+        }
+    }
+
     private List<CodexList.Line> received = List.of();
-    private List<Line> bosses = List.of(), shown = List.of();
-    private List<BossList.Choice> choices = List.of();
-    private BossList.Choice choice = new BossList.All();
-    private boolean onlyUndefeated;
+    private final Map<Section, Shelf> shelves = new EnumMap<>(Section.class);
+    /** The one that is open, and the entry that is selected there. */
+    private Shelf shelf;
     @Nullable
     private Line selected;
     private long asked, selectedAt;
 
-    private int columns = 3, firstChoice;
-    private final Scroller list = new Scroller(), page = new Scroller();
-    /** In place of the list of bosses, null for the list. */
+    private int columns = 3;
+    private final Scroller page = new Scroller();
+    /** In place of the list, null for the list. */
     @Nullable
     private Panel panel;
     private SlotPainter slots;
     private long copied;
     private Drag drag = Drag.NONE;
     private List<Canvas.Spot> spots = List.of();
-    private Canvas.Rect searchPlace = new Canvas.Rect(0, 0, 0, 0), modelPlace = searchPlace, filterPlace = searchPlace, listPlace = searchPlace, pagePlace = searchPlace;
+    private Canvas.Rect searchPlace = new Canvas.Rect(0, 0, 0, 0), modelPlace = searchPlace, listPlace = searchPlace, pagePlace = searchPlace;
 
     public CodexScreen() {
         super(Component.translatable("lexiscope.screen.title"));
+        for (Section section : Section.values()) shelves.put(section, new Shelf(section));
     }
 
     /** Another resource pack can bring other models. */
@@ -109,8 +135,12 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         width = minecraft.getWindow().getGuiScaledWidth();
         height = minecraft.getWindow().getGuiScaledHeight();
         if (search == null) {
+            shelf = shelves.get(memory().section());
             search = new SearchField(font, Component.translatable("lexiscope.screen.search"));
-            search.setResponder(text -> filter());
+            search.setResponder(text -> {
+                shelf.search = text;
+                filter();
+            });
         }
         addWidget(search);
         slots = new SlotPainter(minecraft, minecraft.player);
@@ -118,6 +148,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         Canvas canvas = canvas(null, 0, 0);
         columns = canvas.area(StyleArea.LIST).width() >= 3 * 14 * canvas.text.capitals() ? 3 : 2;
         receive();
+        filter();
         showSelected();
     }
 
@@ -147,56 +178,85 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     @Override
     public void tick() {
         receive();
-        if (onlyUndefeated) filter();
+        int done = count(shelf);
+        if (done != shelf.done) {
+            shelf.done = done;
+            if (shelf.onlyOpen) filter();
+        }
         if (selected == null || Util.getMillis() - asked < ASK_AGAIN) return;
-        if (ClientCodex.details(selected.type()).map(details -> details.places().searching()).orElse(true)) ask();
+        if (ClientCodex.isOld(selected.key()) || ClientCodex.details(selected.key()).map(details -> details.places().searching()).orElse(true)) ask();
     }
 
-    /** A new list after joining and after {@code /reload}. The selected boss stays if it is still there. */
+    private static boolean isDone(Line entry) {
+        return EntryList.isDone(entry, ClientCodex.kills(entry.key()));
+    }
+
+    private static int count(Shelf shelf) {
+        return (int) shelf.all.stream().filter(CodexScreen::isDone).count();
+    }
+
+    /** A new list after joining and after {@code /reload}. The selected entries stay if they are still there. */
     private void receive() {
         if (ClientCodex.lines() == received) return;
         received = ClientCodex.lines();
         panel = null; // what it showed may have changed
-        bosses = BossList.sorted(received, ScreenTexts::name);
-        choices = BossList.choices(bosses);
-        if (!choices.contains(choice)) choice = choices.getFirst();
-        memory().seen(bosses.stream().map(boss -> EntityType.getKey(boss.type())).toList());
-        Optional<Line> before = selected != null ? find(selected.type()) : memory().selected().flatMap(id -> bosses.stream().filter(boss -> EntityType.getKey(boss.type()).equals(id)).findFirst());
-        filter();
-        select(before.orElse(bosses.isEmpty() ? null : bosses.getFirst()));
+        for (Shelf one : shelves.values()) {
+            one.all = one.section.of(received, ScreenTexts::name);
+            one.choices = one.section.choices(one.all);
+            if (!one.choices.contains(one.choice)) one.choice = one.choices.getFirst();
+            Optional<ResourceLocation> before = one.selected != null ? Optional.of(one.selected.id()) : memory().selected(one.section);
+            one.selected = before.flatMap(id -> one.all.stream().filter(entry -> entry.id().equals(id)).findFirst()).orElse(one.all.isEmpty() ? null : one.all.getFirst());
+            one.done = count(one);
+            filter(one);
+        }
+        // Only bosses can be new. There are so many mobs that nobody could ever look at all of them.
+        memory().seen(shelves.get(Section.BOSSES).all.stream().map(Line::id).toList());
+        select(shelf.selected);
         showSelected();
     }
 
-    private Optional<Line> find(EntityType<?> type) {
-        return bosses.stream().filter(boss -> boss.type() == type).findFirst();
-    }
-
     private void filter() {
-        shown = BossList.shown(bosses, choice, search.getValue(), onlyUndefeated, ClientCodex::kills, ScreenTexts::name);
-        list.fit(ROWS, Mth.positiveCeilDiv(shown.size(), columns));
+        filter(shelf);
     }
 
-    private void select(@Nullable Line boss) {
-        boolean other = boss == null || selected == null || boss.type() != selected.type();
-        selected = boss;
+    private void filter(Shelf shelf) {
+        shelf.shown = EntryList.shown(shelf.all, shelf.choice, shelf.search, shelf.onlyOpen, CodexScreen::isDone, ScreenTexts::name);
+        shelf.list.fit(columns, shelf.shown.size());
+    }
+
+    /** The other one keeps its filter, its place and its selected entry. */
+    private void open(Section section) {
+        shelf = shelves.get(section);
+        memory().open(section);
+        panel = null;
+        setFocused(null);
+        search.setValue(shelf.search);
+        filter();
+        select(shelf.selected);
+    }
+
+    private void select(@Nullable Line entry) {
+        boolean other = entry == null || selected == null || entry.key() != selected.key();
+        selected = shelf.selected = entry;
         if (other) {
             page.to(0);
             panel = null;
         }
-        if (boss == null) return;
+        if (entry == null) return;
         if (other) selectedAt = Util.getMillis();
-        memory().select(EntityType.getKey(boss.type()));
+        memory().select(shelf.section, entry.id());
+        // A mob can be another one at another place, and what a player may know can have changed.
+        if (!entry.boss()) ClientDrops.old(entry.key());
         ask();
     }
 
     private void ask() {
         asked = Util.getMillis();
-        ClientCodex.ask(selected.type());
+        ClientCodex.ask(selected.key(), showsTables());
     }
 
     private void showSelected() {
-        int at = selected == null ? -1 : shown.indexOf(selected);
-        if (at >= 0) list.show(at / columns);
+        if (selected != null) shelf.list.show(shelf.shown.indexOf(selected));
     }
 
     // ------------------------------------------------------------ drawing
@@ -261,117 +321,120 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         for (String part : ScreenTexts.text("no_server.text").split("\n\n")) y = canvas.paragraph(part, page.x(), y, page.width(), canvas.text, StyleColor.PAGE_BODY) + canvas.size(12);
     }
 
-    private void button(Canvas canvas, Canvas.Rect place, boolean isSelected, Runnable action) {
-        canvas.buttonBox(place, isSelected);
-        canvas.spot(place, action);
+    private void filterButtons(Canvas canvas) {
+        boolean tiers = EntryList.hasTiers(shelf.all), pictures = shelf.section == Section.BOSSES && !tiers;
+        List<ButtonColumn.Button> buttons = shelf.choices.stream().map(one -> new ButtonColumn.Button(one.equals(shelf.choice), () -> {
+            shelf.choice = one;
+            shelf.list.scroller.to(0);
+            panel = null;
+            filter();
+            showSelected();
+        }, (place, color) -> choice(canvas, one, place, color))).toList();
+        // As in the design with seven buttons. Pictures of dimensions may be taller.
+        shelf.filter.draw(canvas, canvas.area(StyleArea.FILTER), ScreenTexts.text(shelf.section == Section.MOBS ? "filter.kind" : tiers ? "filter.tier" : "filter.dimension"), buttons, canvas.size(shelf.section == Section.MOBS ? 82 : 78), canvas.size(pictures ? 54 : 43));
     }
 
-    private void filterButtons(Canvas canvas) {
-        Canvas.Rect area = filterPlace = canvas.area(StyleArea.FILTER);
-        boolean tiers = BossList.hasTiers(bosses);
-        int middle = area.x() + area.width() / 2;
-        String head = canvas.fit(ScreenTexts.text(tiers ? "filter.tier" : "filter.dimension"), area.width(), canvas.text);
-        int from = area.y() + canvas.size(23);
-        canvas.textMiddle(head, middle, from - canvas.text.capitals() - canvas.size(5), canvas.text, StyleColor.PANEL_HEAD);
-
-        int gap = canvas.size(4), count = Math.min(choices.size(), MOST_CHOICES), width = canvas.size(78);
-        firstChoice = Mth.clamp(firstChoice, 0, choices.size() - count);
-        // As in the design with seven buttons. Pictures of dimensions may be taller, more buttons get smaller.
-        int height = Math.min((area.bottom() - from + gap) / count - gap, canvas.size(tiers ? 43 : 54));
-        for (int i = 0; i < count; i++) {
-            BossList.Choice one = choices.get(firstChoice + i);
-            Canvas.Rect place = new Canvas.Rect(middle - width / 2, from + i * (height + gap), width, height);
-            boolean isSelected = one.equals(choice);
-            button(canvas, place, isSelected, () -> {
-                choice = one;
-                list.to(0);
-                panel = null;
-                filter();
-                showSelected();
-            });
-            StyleColor color = isSelected ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT;
-            switch (one) {
-                case BossList.All all -> canvas.textIn(canvas.fit(ScreenTexts.text("filter.all"), width, canvas.text), place, color);
-                case BossList.Tier(int tier) -> {
-                    canvas.textIn(tier > 0 ? String.valueOf(tier) : "–", place, color);
-                    canvas.tip(place, List.of(tier > 0 ? Component.translatable("lexiscope.screen.tier", tier) : Component.translatable("lexiscope.screen.filter.no_tier")));
-                }
-                case BossList.Dimension(var id) -> {
-                    String name = id.map(ScreenTexts::dimension).orElseGet(() -> ScreenTexts.text("filter.no_dimension"));
-                    ItemStack icon = id.map(DimensionIcons::of).orElse(ItemStack.EMPTY);
-                    if (icon.isEmpty()) canvas.textIn(id.isEmpty() ? "?" : canvas.fit(name, width - canvas.size(8), canvas.text), place, color);
-                    else canvas.icon(icon, place, Math.min(canvas.scale, (place.height() - 2 * canvas.line) / 16));
-                    canvas.tip(place, List.of(Component.literal(name)));
-                }
+    private static void choice(Canvas canvas, EntryList.Choice choice, Canvas.Rect place, StyleColor color) {
+        int room = place.width() - canvas.size(6);
+        switch (choice) {
+            case EntryList.All all -> canvas.textIn(canvas.fit(ScreenTexts.text("filter.all"), room, canvas.text), place, color);
+            case EntryList.Tier(int tier) -> {
+                canvas.textIn(tier > 0 ? String.valueOf(tier) : "–", place, color);
+                canvas.tip(place, List.of(tier > 0 ? Component.translatable("lexiscope.screen.tier", tier) : Component.translatable("lexiscope.screen.filter.no_tier")));
+            }
+            case EntryList.Kind(MobKind kind) -> {
+                // All of them have the same size.
+                Style.Letters letters = Stream.of(MobKind.values()).allMatch(one -> canvas.fits(ScreenTexts.text("filter." + one.getSerializedName()), room, canvas.text)) ? canvas.text : canvas.small;
+                canvas.textIn(canvas.fit(ScreenTexts.text("filter." + kind.getSerializedName()), room, letters), place, letters, color);
+                canvas.tip(place, List.of(Component.translatable("lexiscope.screen.kind." + kind.getSerializedName() + ".hover")));
+            }
+            case EntryList.Dimension(var id) -> {
+                String name = id.map(ScreenTexts::dimension).orElseGet(() -> ScreenTexts.text("filter.no_dimension"));
+                ItemStack icon = id.map(DimensionIcons::of).orElse(ItemStack.EMPTY);
+                if (icon.isEmpty()) canvas.textIn(id.isEmpty() ? "?" : canvas.fit(name, place.width() - canvas.size(8), canvas.text), place, color);
+                else canvas.icon(icon, place, Math.min(canvas.scale, (place.height() - 2 * canvas.line) / 16));
+                canvas.tip(place, List.of(Component.literal(name)));
             }
         }
     }
 
+    /** Is anything hidden in this list until somebody has killed enough of them. */
+    private boolean byKills() {
+        return shelf.all.stream().anyMatch(entry -> !entry.steps().isEmpty());
+    }
+
     private void header(Canvas canvas) {
         Canvas.Rect area = canvas.area(StyleArea.HEADER);
-        int gap = canvas.size(16);
-        String done = ScreenTexts.text("done", bosses.stream().filter(boss -> ClientCodex.kills(boss.type()) > 0).count(), bosses.size());
-        canvas.text(done, area.x(), area.y() + (area.height() - canvas.text.capitals()) / 2, canvas.text, StyleColor.LEATHER_HEAD);
+        int gap = canvas.size(16), y = area.y() + (area.height() - canvas.text.capitals()) / 2;
+        List<String> names = Stream.of(Section.values()).map(section -> ScreenTexts.text("section." + section.key())).toList();
+        Segments.draw(canvas, area.x(), area.y(), area.height(), names, shelf.section.ordinal(), i -> open(Section.values()[i]));
+        int x = area.x() + Segments.width(canvas, names) + gap;
 
-        String only = ScreenTexts.text("only_undefeated");
+        boolean byKills = byKills();
+        String only = ScreenTexts.text(byKills ? "only_unmastered" : "only_undefeated");
         int width = canvas.width(only, canvas.text) + canvas.size(24);
         Canvas.Rect place = new Canvas.Rect(area.right() - width, area.y(), width, area.height());
-        button(canvas, place, onlyUndefeated, () -> {
-            onlyUndefeated = !onlyUndefeated;
+        canvas.button(place, only, shelf.onlyOpen);
+        canvas.spot(place, () -> {
+            shelf.onlyOpen = !shelf.onlyOpen;
             filter();
             showSelected();
         });
-        canvas.textIn(only, place, onlyUndefeated ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT);
 
-        String hint = ScreenTexts.text("search");
-        int pad = 2 * canvas.size(9), room = place.x() - 2 * gap - area.x() - canvas.width(done, canvas.text), wanted = Math.min(room, Math.max(canvas.size(200), canvas.width(hint, canvas.text) + pad));
+        String done = ScreenTexts.text(shelf.section == Section.BOSSES ? "done" : byKills ? "mastered" : "killed", shelf.done, shelf.all.size()), count = done;
+        String hint = ScreenTexts.text("search"), brief = ScreenTexts.text("search.short");
+        int pad = 2 * canvas.size(9), least = canvas.width(brief, canvas.text) + pad;
+        // Where it gets narrow, the numbers alone say it as well.
+        if (place.x() - gap - x - canvas.width(done, canvas.text) - gap < least) count = ScreenTexts.text("done.short", shelf.done, shelf.all.size());
+        canvas.text(count, x, y, canvas.text, StyleColor.LEATHER_HEAD);
+        if (!count.equals(done)) canvas.tip(new Canvas.Rect(x, area.y(), canvas.width(count, canvas.text), area.height()), List.of(Component.literal(done)));
+        int room = place.x() - 2 * gap - x - canvas.width(count, canvas.text), wanted = Math.min(room, Math.max(canvas.size(200), canvas.width(hint, canvas.text) + pad));
         searchPlace = new Canvas.Rect(place.x() - gap - wanted, area.y(), wanted, area.height());
-        search.draw(canvas, searchPlace, canvas.fits(hint, wanted - pad, canvas.text) ? hint : ScreenTexts.text("search.short"));
+        search.draw(canvas, searchPlace, canvas.fits(hint, wanted - pad, canvas.text) ? hint : brief);
     }
 
     private void list(Canvas canvas) {
-        Canvas.Rect area = listPlace = canvas.area(StyleArea.LIST);
-        if (shown.isEmpty()) {
-            canvas.textIn(ScreenTexts.text(bosses.isEmpty() ? "list.empty" : "list.nothing"), area, StyleColor.LEATHER_NOTE);
-            return;
-        }
-        int bar = canvas.size(8), gapX = canvas.size(8), gapY = canvas.size(4);
-        int width = (area.width() - bar - canvas.size(10) - gapX * (columns - 1)) / columns, height = (area.height() + gapY) / ROWS - gapY;
-        // ends above the metal corner
-        list.draw(canvas, new Canvas.Rect(area.right() - bar, area.y(), bar, ROWS * (height + gapY) - gapY - canvas.size(22)), StyleColor.SCROLLBAR_TRACK, StyleColor.SCROLLBAR_THUMB);
-        for (int i = list.at() * columns; i < Math.min(shown.size(), (list.at() + ROWS) * columns); i++) {
-            int column = i % columns, row = i / columns - list.at();
-            row(canvas, shown.get(i), new Canvas.Rect(area.x() + column * (width + gapX), area.y() + row * (height + gapY), width, height));
-        }
+        listPlace = canvas.area(StyleArea.LIST);
+        if (shelf.shown.isEmpty()) canvas.textIn(ScreenTexts.text((shelf.all.isEmpty() ? "list.empty" : "list.nothing") + (shelf.section == Section.MOBS ? ".mob" : "")), listPlace, StyleColor.LEATHER_NOTE);
+        else shelf.list.draw(canvas, listPlace, (i, place) -> row(canvas, shelf.shown.get(i), place));
     }
 
-    private void row(Canvas canvas, Line boss, Canvas.Rect place) {
-        boolean isSelected = selected != null && boss.type() == selected.type();
-        button(canvas, place, isSelected, () -> select(boss));
+    /** What stands at the right end of a row: the tier, how far somebody is, or that it stands for several mobs. */
+    private static String end(Line entry, int kills) {
+        if (entry.boss()) return entry.tier() > 0 ? ScreenTexts.text("row.tier", entry.tier()) : "";
+        int last = Steps.last(entry.steps());
+        return last > 0 ? kills < last ? kills + "/" + last : "" : entry.special().isPresent() ? ScreenTexts.text("kind.special") : "";
+    }
+
+    private void row(Canvas canvas, Line entry, Canvas.Rect place) {
+        boolean isSelected = selected != null && entry.key() == selected.key();
+        int kills = ClientCodex.kills(entry.key());
+        canvas.buttonBox(place, isSelected);
+        canvas.spot(place, () -> select(entry));
         int pad = canvas.size(9), box = canvas.size(16), x = place.x() + pad, right = place.right() - pad, y = place.y() + (place.height() - canvas.text.capitals()) / 2;
-        box(canvas, new Canvas.Rect(x, place.y() + (place.height() - box) / 2, box, box), isSelected, ClientCodex.kills(boss.type()) > 0);
+        box(canvas, new Canvas.Rect(x, place.y() + (place.height() - box) / 2, box, box), isSelected, EntryList.isDone(entry, kills));
         x += box + canvas.size(7);
-        if (boss.tier() > 0) {
-            String tier = ScreenTexts.text("row.tier", boss.tier());
-            canvas.textRight(tier, right, y, canvas.text, isSelected ? StyleColor.ROW_TIER_SELECTED : StyleColor.ROW_TIER);
-            right -= canvas.width(tier, canvas.text) + canvas.size(6);
+        String end = end(entry, kills);
+        if (!end.isEmpty()) {
+            canvas.textRight(end, right, y, canvas.text, isSelected ? StyleColor.ROW_TIER_SELECTED : StyleColor.ROW_TIER);
+            right -= canvas.width(end, canvas.text) + canvas.size(6);
         }
         // Whoever has beaten it knows it, also if the list was never open.
-        boolean isNew = memory().isNew(EntityType.getKey(boss.type())) && ClientCodex.kills(boss.type()) == 0;
+        boolean isNew = entry.boss() && memory().isNew(entry.id()) && kills == 0;
         if (isNew) {
             int dot = canvas.size(9);
             canvas.fill(right - dot, place.y() + (place.height() - dot) / 2, dot, dot, isSelected ? StyleColor.ROW_NEW_SELECTED : StyleColor.ROW_NEW);
             right -= dot + canvas.size(7);
         }
-        String name = ScreenTexts.name(boss.type()), fitting = canvas.fit(name, right - x, canvas.text);
+        String name = ScreenTexts.name(entry), fitting = canvas.fit(name, right - x, canvas.text);
         canvas.text(fitting, x, y, canvas.text, isSelected ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT);
         List<Component> hover = new ArrayList<>();
-        if (!fitting.equals(name)) hover.addAll(List.of(Component.literal(name), Component.literal(boss.modName()).withStyle(ChatFormatting.GRAY)));
+        if (!fitting.equals(name)) hover.addAll(List.of(Component.literal(name), Component.literal(entry.modName()).withStyle(ChatFormatting.GRAY)));
         if (isNew) hover.add(Component.translatable("lexiscope.screen.row.new.hover"));
         canvas.tip(place, hover);
     }
 
-    /** With a check mark for defeated bosses. It stays light on the selected row: a dark box looks like a mark there. */
+    /** With a check mark for what is done. It stays light on the selected row: a dark box looks like a mark there. */
     private static void box(Canvas canvas, Canvas.Rect place, boolean isSelected, boolean isChecked) {
         canvas.box(place, isSelected ? StyleColor.BOX_FILL_SELECTED : StyleColor.BOX_FILL, isSelected ? StyleColor.BOX_BORDER_SELECTED : StyleColor.BOX_BORDER);
         if (!isChecked) return;
@@ -382,7 +445,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     }
 
     private Optional<MobDetails> details() {
-        return ClientCodex.details(selected.type());
+        return ClientCodex.details(selected.key());
     }
 
     private void numbers(Canvas canvas) {
@@ -391,21 +454,22 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         boolean known = details().isPresent();
         var locale = ScreenTexts.locale(minecraft.getLanguageManager().getSelected());
         boolean tried = progress.best() < 1;
-        List<Number> numbers = List.of(
-                new Number("kills", Items.IRON_SWORD, ScreenTexts.number(Math.max(ClientCodex.kills(selected.type()), progress.kills()), locale), "", List.of()),
-                new Number("deaths", Items.SKELETON_SKULL, known ? ScreenTexts.number(progress.deaths(), locale) : "", "", List.of()),
-                new Number("best", Items.GOLDEN_APPLE, !known ? "" : tried ? Math.max(1, Math.round(progress.best() * 100)) + "%" : "–", tried ? ScreenTexts.text("best.left") : "", List.of(Component.translatable("lexiscope.screen.best.long"), Component.translatable("lexiscope.screen.best.hover").withStyle(ChatFormatting.GRAY))));
+        int kills = Math.max(ClientCodex.kills(selected.key()), progress.kills()), next = Steps.next(selected.steps(), kills);
+        List<Number> numbers = new ArrayList<>(List.of(
+                new Number("kills", Items.IRON_SWORD, ScreenTexts.number(kills, locale), next > 0 ? ScreenTexts.text("next_at", next) : "", next > 0 ? List.of(Component.translatable("lexiscope.screen.next_at.hover", next)) : List.of()),
+                new Number("deaths", Items.SKELETON_SKULL, known ? ScreenTexts.number(progress.deaths(), locale) : "", "", List.of())));
+        if (selected.boss()) numbers.add(new Number("best", Items.GOLDEN_APPLE, !known ? "" : tried ? Math.max(1, Math.round(progress.best() * 100)) + "%" : "–", tried ? ScreenTexts.text("best.left") : "", List.of(Component.translatable("lexiscope.screen.best.long"), Component.translatable("lexiscope.screen.best.hover").withStyle(ChatFormatting.GRAY))));
         // At GUI scale 1 and in some languages the words are too wide for the bar, then pictures say the same.
         boolean words = numbers.stream().allMatch(one -> canvas.fits(ScreenTexts.text(one.key), area.width(), canvas.text));
-        int step = area.height() / 3, middle = area.x() + area.width() / 2, head = words ? canvas.text.capitals() : 16 * canvas.line, gap = canvas.size(9);
-        for (int i = 0; i < 3; i++) {
+        int step = area.height() / numbers.size(), middle = area.x() + area.width() / 2, head = words ? canvas.text.capitals() : 16 * canvas.line, gap = canvas.size(9);
+        for (int i = 0; i < numbers.size(); i++) {
             Number one = numbers.get(i);
             Canvas.Rect place = new Canvas.Rect(area.x(), area.y() + i * step, area.width(), step);
             int y = place.y() + (step - head - 2 * gap - canvas.heading.capitals() - canvas.text.capitals()) / 2 + gap / 2;
             if (words) canvas.textMiddle(ScreenTexts.text(one.key), middle, y, canvas.text, StyleColor.PANEL_HEAD);
             else canvas.icon(new ItemStack(one.icon), new Canvas.Rect(area.x(), y, area.width(), head), canvas.line);
             canvas.textMiddle(one.value, middle, y + head + gap, canvas.largest(one.value, area.width()), StyleColor.PANEL_TEXT);
-            if (canvas.fits(one.note, area.width(), canvas.text)) canvas.textMiddle(one.note, middle, y + head + 2 * gap + canvas.heading.capitals(), canvas.text, StyleColor.PANEL_NOTE);
+            if (selected.boss() ? canvas.fits(one.note, area.width(), canvas.text) : !one.note.isEmpty()) canvas.noteIn(one.note, area.x(), y + head + 2 * gap + canvas.heading.capitals(), area.width(), StyleColor.PANEL_NOTE);
             List<Component> hover = new ArrayList<>(one.hover);
             if (!words && hover.isEmpty()) hover.add(Component.translatable("lexiscope.screen." + one.key));
             canvas.tip(place, hover);
@@ -419,7 +483,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
 
     private void page(Canvas canvas) {
         Canvas.Rect area = pagePlace;
-        String name = ScreenTexts.name(selected.type());
+        String name = ScreenTexts.name(selected);
         Style.Letters letters = canvas.largest(name, area.width());
         int y = area.y() + canvas.size(9), capitals = canvas.heading.capitals();
         String fitting = canvas.fit(name, area.width(), letters);
@@ -427,7 +491,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         if (!fitting.equals(name)) canvas.tip(new Canvas.Rect(area.x(), y, area.width(), capitals), List.of(Component.literal(name)));
         y += capitals + canvas.size(15);
 
-        String tier = selected.miniboss() ? selected.tier() > 0 ? ScreenTexts.text("miniboss.tier", selected.tier()) : ScreenTexts.text("miniboss") : selected.tier() > 0 ? ScreenTexts.text("tier", selected.tier()) : "";
+        String tier = !selected.boss() ? ScreenTexts.text("kind." + selected.kind().getSerializedName()) : selected.miniboss() ? selected.tier() > 0 ? ScreenTexts.text("miniboss.tier", selected.tier()) : ScreenTexts.text("miniboss") : selected.tier() > 0 ? ScreenTexts.text("tier", selected.tier()) : "";
         canvas.textRight(tier, area.right(), y, canvas.text, StyleColor.PAGE_TIER);
         int room = area.width() - (tier.isEmpty() ? 0 : canvas.width(tier, canvas.text) + canvas.size(8));
         String mod = canvas.fit(selected.modName(), room, canvas.text);
@@ -456,7 +520,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         canvas.clip(body);
         int end = switch (tab) {
             case INFO -> new InfoPage(canvas, body, minecraft).draw(selected, details(), top, isLate);
-            case DROPS -> new DropsPage(canvas, body, minecraft, this).draw(selected, top, isLate);
+            case DROPS -> new DropsPage(canvas, body, minecraft, this, selected).draw(top, isLate);
         };
         canvas.unclip();
         page.fit(body.height(), end - top);
@@ -468,7 +532,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     private void panel(Canvas canvas) {
         Canvas.Rect head = canvas.area(StyleArea.HEADER), list = listPlace = canvas.area(StyleArea.LIST);
         searchPlace = new Canvas.Rect(0, 0, 0, 0);
-        String back = ScreenTexts.text("back");
+        String back = ScreenTexts.text(selected, "back");
         int width = canvas.width(back, canvas.text) + canvas.size(26), foot = canvas.size(26);
         Canvas.Rect place = new Canvas.Rect(head.right() - width, head.y(), width, head.height());
         canvas.button(place, back, false);
@@ -513,6 +577,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     public void switchTables() {
         showsTables = !showsTables;
         panel = null;
+        if (selected != null) ask();
     }
 
     // ------------------------------------------------------------ mouse
@@ -543,7 +608,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
             spot.action().run();
             return true;
         }
-        drag = selected == null ? Drag.NONE : panel != null && panel.scroller.has(x, y) ? Drag.PANEL : panel == null && list.has(x, y) ? Drag.LIST : page.has(x, y) ? Drag.PAGE : modelPlace.has(x, y) ? Drag.MODEL : Drag.NONE;
+        drag = selected == null ? Drag.NONE : panel != null && panel.scroller.has(x, y) ? Drag.PANEL : panel == null && shelf.list.scroller.has(x, y) ? Drag.LIST : page.has(x, y) ? Drag.PAGE : modelPlace.has(x, y) ? Drag.MODEL : Drag.NONE;
         dragBar(y);
         return drag != Drag.NONE;
     }
@@ -558,7 +623,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
 
     private void dragBar(int y) {
         switch (drag) {
-            case LIST -> list.dragTo(y);
+            case LIST -> shelf.list.scroller.dragTo(y);
             case PAGE -> page.dragTo(y);
             case PANEL -> {
                 if (panel != null) panel.scroller.dragTo(y);
@@ -577,8 +642,8 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int x = pixelX(mouseX), y = pixelY(mouseY), by = (int) -Math.signum(scrollY);
-        if (listPlace.has(x, y)) (panel == null ? list : panel.scroller).by(by);
-        else if (filterPlace.has(x, y)) firstChoice = Mth.clamp(firstChoice + by, 0, Math.max(0, choices.size() - MOST_CHOICES));
+        if (listPlace.has(x, y)) (panel == null ? shelf.list.scroller : panel.scroller).by(by);
+        else if (shelf.filter.has(x, y)) shelf.filter.by(by);
         else if (pagePlace.has(x, y)) page.by(by * 2 * canvas(null, mouseX, mouseY).lineHeight(Styles.active().fonts(scale()).text()));
         else return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         return true;
@@ -624,8 +689,9 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
 
     /** To another row of the list. Stops at both ends. */
     private boolean step(int by) {
+        List<Line> shown = shelf.shown;
         if (shown.isEmpty()) return true;
-        int at = selected == null ? -1 : shown.stream().map(Line::type).toList().indexOf(selected.type());
+        int at = selected == null ? -1 : shown.indexOf(selected);
         int next = at < 0 ? 0 : at + by;
         // From a column that the last row does not have any more to its end
         if (next >= shown.size() && by > 1 && at / columns < (shown.size() - 1) / columns) next = shown.size() - 1;

@@ -1,11 +1,10 @@
 package com.drehverschluss.lexiscope.test;
 
-import static com.drehverschluss.lexiscope.test.Check.equal;
-import static com.drehverschluss.lexiscope.test.Check.that;
-
 import com.drehverschluss.lexiscope.client.ItemNames;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
+import com.drehverschluss.lexiscope.codex.Steps;
+import com.drehverschluss.lexiscope.codex.Variants;
 import com.drehverschluss.lexiscope.data.DropFiles;
 import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.drops.DropBook;
@@ -37,8 +36,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -55,6 +54,8 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import static com.drehverschluss.lexiscope.test.Check.equal;
+import static com.drehverschluss.lexiscope.test.Check.that;
 
 /** What mobs drop: the numbers against real rolls of the game, rows, uniqueness, and who may see loot tables. */
 final class DropTests {
@@ -99,15 +100,32 @@ final class DropTests {
 
     /** Every mob with a number is killed very often, and the chance and the amounts have to fit. Always the same random numbers, so it never fails by chance. */
     private static void likeRealKills(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel();
-        RandomSource random = RandomSource.create(20270101);
-        List<String> wrong = new ArrayList<>();
-        int lines = 0;
-        double worst = 0;
-        for (CodexMob entry : TestList.codex(helper).mobs()) {
-            Drops drops = book(helper).of(entry).orElseThrow();
-            if (drops.uses().stream().allMatch(use -> use.origin() != LootOrigin.OWN && use.origin() != LootOrigin.MODIFIER)) continue;
-            Mob mob = Codex.create(entry.type(), level);
+        RealKills kills = new RealKills();
+        for (CodexMob entry : TestList.codex(helper).mobs()) kills.compare(entry, book(helper).of(entry).orElseThrow(), helper.getLevel(), helper.getLevel().getSharedSpawnPos());
+        kills.done(135);
+    }
+
+    /** Rolls the loot tables of mobs for real and compares them with what was calculated. */
+    static final class RealKills {
+        private final RandomSource random = RandomSource.create(20270101);
+        private final List<String> wrong = new ArrayList<>();
+        private int lines;
+        private double worst;
+
+        void done(int least) {
+            TestMod.LOG.info("Drops: {} lines with a number, {} kills each, farthest off {} standard deviations", lines, KILLS, String.format(Locale.ROOT, "%.1f", worst));
+            that(wrong.isEmpty(), String.join("\n", wrong));
+            that(lines >= least, "only " + lines + " lines compared");
+        }
+
+        void compare(CodexMob entry, Drops drops, ServerLevel level, BlockPos place) {
+            if (drops.uses().stream().allMatch(use -> use.origin() != LootOrigin.OWN && use.origin() != LootOrigin.MODIFIER)) return;
+            for (Variants body : Variants.of(entry.type(), level)) compare(entry, drops, level, place, body);
+        }
+
+        private void compare(CodexMob entry, Drops drops, ServerLevel level, BlockPos place, Variants body) {
+            Mob mob = body.mob();
+            mob.moveTo(place, 0, 0);
             ServerPlayer player = FakePlayerFactory.getMinecraft(level);
             LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.THIS_ENTITY, mob).withParameter(LootContextParams.ORIGIN, mob.position()).withParameter(LootContextParams.DAMAGE_SOURCE, level.damageSources().playerAttack(player))
                     .withParameter(LootContextParams.ATTACKING_ENTITY, player).withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player).withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player).create(LootContextParamSets.ENTITY);
@@ -130,11 +148,13 @@ final class DropTests {
                 LootOrigin origin = drops.uses().get(line.use()).origin();
                 if (origin != LootOrigin.OWN && origin != LootOrigin.MODIFIER) continue; // not in the table that is rolled here
                 int[] real = Optional.ofNullable(seen.remove(key(line.item()))).orElse(new int[5]);
-                if (line.chance().isEmpty()) continue;
+                boolean isOther = !line.variants().isEmpty() && !line.variants().contains(body.label());
+                if ((line.why().isPresent() || isOther) && real[0] > 0) wrong.add(entry.id() + " " + body.label() + " drops " + key(line.item()) + " although it should not: " + line);
+                if (line.chance().isEmpty() || isOther) continue;
                 lines++;
                 double p = line.chance().get(), often = (double) real[0] / KILLS, off = Math.abs(often - p) / Math.max(1e-9, Math.sqrt(Math.max(p * (1 - p), 1e-7) / KILLS));
                 worst = Math.max(worst, off);
-                String what = entry.id() + " " + key(line.item()) + String.format(Locale.ROOT, ": calculated %.3f%% x %s, rolled %.3f%% x %d-%d", p * 100, line.amount(), often * 100, real[1], real[2]);
+                String what = entry.id() + " " + body.label() + " " + key(line.item()) + String.format(Locale.ROOT, ": calculated %.3f%% x %s, rolled %.3f%% x %d-%d", p * 100, line.amount(), often * 100, real[1], real[2]);
                 if (off > 4.5) wrong.add(what);
                 if (real[0] > 0 && (real[1] < line.amount().min() || real[2] > line.amount().max())) wrong.add(what + " (amount)");
                 double mean = (double) real[3] / KILLS, spread = Math.sqrt(Math.max((double) real[4] / KILLS - mean * mean, 1e-7) / KILLS);
@@ -142,9 +162,6 @@ final class DropTests {
             }
             seen.forEach((key, real) -> wrong.add(entry.id() + " drops " + key + " " + real[0] + " times, nobody knows about it"));
         }
-        TestMod.LOG.info("Drops: {} lines with a number, {} kills each, farthest off {} standard deviations", lines, KILLS, String.format(Locale.ROOT, "%.1f", worst));
-        that(lines > 120, "only " + lines + " lines compared");
-        that(wrong.isEmpty(), String.join("\n", wrong));
     }
 
     private static String key(ItemStack stack) {
@@ -177,12 +194,14 @@ final class DropTests {
         that(line(drops, Items.SPONGE).chance().isEmpty(), "the weather is another one every time");
         that(line(drops, Items.MUSIC_DISC_CAT).chance().isEmpty(), "only if a skeleton does it");
         near(line(drops, Items.APPLE).chance(), 1, "nothing else in the pool can come in a usual kill");
-        that(line(drops(helper, "minecraft:magma_cube"), Items.MAGMA_CREAM).chance().isEmpty(), "only from larger ones, and the one in memory is small");
+        Drops.Line cream = line(drops(helper, "minecraft:magma_cube"), Items.MAGMA_CREAM);
+        near(cream.chance(), 0.25, "the same from all that have it");
+        equal(cream.variants(), List.of("lexiscope.size.medium", "lexiscope.size.large"), "not from small ones");
     }
 
     private static void rows(GameTestHelper helper) {
         Drops boss = drops(helper, "filed"), mini = drops(helper, "tagged");
-        equal(boss.rows().stream().map(row -> row.file().name()).toList(), List.of("Books", "Gems", "Gone"), "rows in their order, only those the boss has");
+        equal(boss.rows().stream().map(row -> row.look().name()).toList(), List.of("Books", "Gems", "Gone"), "rows in their order, only those the boss has");
         Drops.Row books = boss.rows().get(0), gems = boss.rows().get(1), gone = boss.rows().get(2);
         near(books.chance(), 1, "books");
         equal(books.amount(), Range.of(4), "two rolls with two books each");
@@ -191,9 +210,9 @@ final class DropTests {
         near(gems.items().get(0).chance(), 0.0125, "one of four gems");
         that(gone.chance().isEmpty() && gone.items().isEmpty(), "a row whose table is missing");
         equal(boss.lines(), List.of(), "items of rows are not listed again");
-        equal(mini.rows().stream().map(row -> row.file().name()).toList(), List.of("Gems"), "a miniboss has its own table");
+        equal(mini.rows().stream().map(row -> row.look().name()).toList(), List.of("Gems"), "a miniboss has its own table");
         near(mini.rows().getFirst().chance(), 0.5, "gems of a miniboss");
-        equal(drops(helper, "minecraft:zombie").rows(), List.of(), "no rows for others");
+        equal(drops(helper, "minecraft:cow").rows(), List.of(), "no rows for others");
         DropItems items = DropItems.of(1, 1, gems).getFirst();
         equal(items.filters(), List.of("Blue", "Trims"), "filters");
         equal(items.items().stream().map(DropItems.Entry::filters).toList(), List.of(3, 2, 2, 2), "which filters fit");
@@ -226,7 +245,7 @@ final class DropTests {
         rows.put(TestList.id("b"), "{\"name\":\"b\",\"table\":\"a:b\"}");
         rows.put(TestList.id("a"), "{\"name\":\"a\",\"table\":\"a:a\",\"order\":5}");
         DropFiles.Loaded read = DropFiles.read(rows, Map.of(TestList.id("one"), "{\"entities\":\"minecraft:cow\",\"table\":\"a:b\"}"), List.of());
-        equal(read.rows().stream().map(row -> row.content().name()).toList(), List.of("b", "a"), "rows by their order");
+        equal(read.rows().stream().map(row -> row.content().look().name()).toList(), List.of("b", "a"), "rows by their order");
         equal(read.broken().size(), broken.size(), "broken files " + read.broken());
         equal(read.sources().size(), 1, "sources");
         equal(DropFiles.current().broken().stream().map(one -> one.file().getPath()).toList(), List.of("lexiscope/drop_rows/broken.json"), "broken file of the test mod");
@@ -235,11 +254,11 @@ final class DropTests {
     private static void tables(GameTestHelper helper) {
         DropBook book = book(helper);
         CodexMob filed = TestList.mob(TestList.codex(helper), "filed"), wither = TestList.mob(TestList.codex(helper), "minecraft:wither");
-        List<TableEntry> gems = book.entries(TestList.id("rows/gems"), filed);
+        List<TableEntry> gems = book.entries(TestList.id("rows/gems"), filed, null);
         equal(gems.size(), 4, "entries");
         near(gems.getFirst().chance(), 0.25, "a fourth");
         equal(gems.getFirst().id(), "minecraft:diamond", "id");
-        equal(book.entries(TestList.id("rows/tier"), filed).stream().map(TableEntry::kind).distinct().toList(), List.of(TableEntry.Kind.TABLE), "tables in a table");
+        equal(book.entries(TestList.id("rows/tier"), filed, null).stream().map(TableEntry::kind).distinct().toList(), List.of(TableEntry.Kind.TABLE), "tables in a table");
         equal(book.problems(TestList.id("rows/gems"), filed), List.of(), "nothing wrong");
         equal(book.problems(TestList.id("rows/tier"), filed), List.of(new Problem(Problem.Kind.MISSING_TABLE, "lexiscope_tests:rows/gone", "")), "a missing table in it");
         equal(book.problems(TestList.id("entities/other/two"), filed).getFirst().better(), "lexiscope_tests:rows/two", "the table that was probably meant");
@@ -255,13 +274,13 @@ final class DropTests {
         List<Finding> all = findings(helper);
         List<String> found = all.stream().filter(one -> !one.accepted()).map(one -> one.mob().map(ResourceLocation::getPath).orElse("-") + " " + one.kind().code() + " " + one.what().replace("lexiscope_tests:", "") + (one.hint().isEmpty() || one.kind() == Finding.Kind.BROKEN_FILE ? "" : " > " + one.hint().replace("lexiscope_tests:", ""))).sorted().toList();
         List<String> should = List.of(
-                "- broken_file lexiscope/drop_rows/broken.json", "- lost_modifier entities/taged", "- missing_table rows/never",
+                "- broken_file lexiscope/drop_rows/broken.json", "- broken_file lexiscope/drop_rules/mobs.json", "- broken_file lexiscope/groups/broken.json", "- lost_modifier entities/taged", "- missing_table rows/never",
                 "filed missing_table rows/gone", "filed no_own_table entities/filed",
                 "five_d no_own_table entities/five_d", "five_d too_many_rows 8 > 7", "five_e no_own_table entities/five_e",
                 "only_mini broken_table broken/item > minecraft:dimond", "only_mini empty_table broken/empty", "only_mini empty_tag #nothing", "only_mini missing_item minecraft:no_such_thing", "only_mini missing_tag #gone",
                 "six_a possible_boss six_a > 900", "tagged tier_conflict 5 > 3");
         for (String one : should) that(found.contains(one), "not found: " + one + "\nfound: " + String.join("\n", found));
-        equal(found.size(), should.size(), "nothing else is wrong: " + String.join("\n", found));
+        equal(found.size(), should.size() + 1, "nothing else is wrong, and two rows of the rules are: " + String.join("\n", found));
         equal(all.stream().filter(Finding::accepted).map(Finding::what).toList(), List.of("lexiscope_tests:broken/wanted"), "only this one is meant to be empty");
         that(all.stream().noneMatch(one -> one.mob().filter(mob -> mob.getNamespace().equals("minecraft")).isPresent()), "nothing wrong with the mobs of the game");
     }
@@ -324,18 +343,18 @@ final class DropTests {
         CodexServer server = TestList.server(helper);
         int mob = BuiltInRegistries.ENTITY_TYPE.getId(TestList.mob(TestList.codex(helper), "filed").type());
         try (Bot bot = new Bot(helper.getLevel(), "NoOperator", Vec3.atCenterOf(helper.absolutePos(BlockPos.ZERO)))) {
-            DropsRequest tables = new DropsRequest(mob, What.TABLES.ordinal(), 0);
+            DropsRequest tables = new DropsRequest(mob, What.TABLES.ordinal(), 0, false);
             TableRequest table = new TableRequest(mob, "lexiscope_tests:rows/gems");
             that(server.answer(bot.player, tables).isEmpty() && server.answer(bot.player, table).isEmpty(), "a normal player gets no loot tables");
-            that(server.answer(bot.player, new DropsRequest(mob, 0, 0)).getFirst() instanceof MobDrops, "but the drops");
-            that(server.answer(bot.player, new DropsRequest(mob, What.ROW.ordinal(), 1)).getFirst() instanceof DropItems, "and the items of a row");
+            that(server.answer(bot.player, new DropsRequest(mob, 0, 0, false)).getFirst() instanceof MobDrops, "but the drops");
+            that(server.answer(bot.player, new DropsRequest(mob, What.ROW.ordinal(), 1, false)).getFirst() instanceof DropItems, "and the items of a row");
             bot.player.setGameMode(GameType.CREATIVE);
             that(server.answer(bot.player, tables).getFirst() instanceof LootView && server.answer(bot.player, table).getFirst() instanceof TableView, "in creative mode also the tables");
             bot.player.setGameMode(GameType.SPECTATOR);
             that(server.answer(bot.player, tables).isEmpty(), "not as a spectator");
             bot.player.setGameMode(GameType.CREATIVE);
-            for (DropsRequest wrong : List.of(new DropsRequest(-1, 0, 0), new DropsRequest(999_999, 0, 0), new DropsRequest(mob, 9, 0), new DropsRequest(mob, -1, 0), new DropsRequest(mob, What.ROW.ordinal(), 3),
-                    new DropsRequest(mob, What.ROW.ordinal(), -1), new DropsRequest(mob, What.MADE.ordinal(), 0))) equal(server.answer(bot.player, wrong), List.of(), wrong.toString());
+            for (DropsRequest wrong : List.of(new DropsRequest(-1, 0, 0, false), new DropsRequest(999_999, 0, 0, false), new DropsRequest(mob, 9, 0, false), new DropsRequest(mob, -1, 0, false), new DropsRequest(mob, What.ROW.ordinal(), 3, false),
+                    new DropsRequest(mob, What.ROW.ordinal(), -1, false), new DropsRequest(mob, What.MADE.ordinal(), 0, false))) equal(server.answer(bot.player, wrong), List.of(), wrong.toString());
             equal(server.answer(bot.player, new TableRequest(mob, "Not An Id")), List.of(), "a wrong id");
             that(((TableView) server.answer(bot.player, new TableRequest(mob, "no:table")).getFirst()).problems().size() == 1, "a table that does not exist");
         }
@@ -343,21 +362,21 @@ final class DropTests {
 
     private static void wire(GameTestHelper helper) {
         Drops drops = drops(helper, "filed");
-        MobDrops packet = MobDrops.of(7, drops).getFirst();
+        MobDrops packet = MobDrops.of(7, false, drops, Steps.EVERYTHING, Optional.empty()).getFirst();
         MobDrops back = sent(helper, MobDrops.STREAM_CODEC, packet);
         equal(back.rows().get(0).name() + back.rows().get(1).kinds(), "Books4", "rows");
         near(back.rows().get(1).chance(), (double) (float) 0.05, "chance");
         that(back.rows().get(2).chance().isEmpty(), "no chance");
-        MobDrops star = sent(helper, MobDrops.STREAM_CODEC, MobDrops.of(7, drops(helper, "minecraft:wither")).getFirst());
+        MobDrops star = sent(helper, MobDrops.STREAM_CODEC, MobDrops.of(7, false, drops(helper, "minecraft:wither"), Steps.EVERYTHING, Optional.empty()).getFirst());
         that(star.lines().getFirst().item().is(Items.NETHER_STAR) && star.lines().getFirst().only() && star.lines().getFirst().makes() == 1, "line");
         equal(sent(helper, DropItems.STREAM_CODEC, DropItems.of(7, 1, drops.rows().get(1)).getFirst()).filters(), List.of("Blue", "Trims"), "filters");
         LootView view = LootView.of(7, drops, table -> 2);
         equal(sent(helper, LootView.STREAM_CODEC, view), view, "view");
-        TableView table = TableView.of(7, "a:b", book(helper).entries(TestList.id("rows/tier"), TestList.mob(TestList.codex(helper), "filed")), List.of(new Problem(Problem.Kind.EMPTY_TAG, "#a:b", ""))).getFirst();
+        TableView table = TableView.of(7, "a:b", book(helper).entries(TestList.id("rows/tier"), TestList.mob(TestList.codex(helper), "filed"), null), List.of(new Problem(Problem.Kind.EMPTY_TAG, "#a:b", ""))).getFirst();
         equal(sent(helper, TableView.STREAM_CODEC, table).problems(), table.problems(), "table");
         // a long list comes in parts
         Drops.Row row = drops.rows().get(1);
-        Drops.Row many = new Drops.Row(row.file(), row.id(), row.chance(), row.amount(), IntStream.range(0, 450).mapToObj(i -> row.items().getFirst()).toList(), 0);
+        Drops.Row many = new Drops.Row(row.look(), row.id(), row.table(), row.chance(), row.amount(), IntStream.range(0, 450).mapToObj(i -> row.items().getFirst()).toList(), 0, Optional.empty());
         equal(DropItems.of(7, 1, many).stream().map(one -> one.items().size()).toList(), List.of(200, 200, 50), "parts");
     }
 

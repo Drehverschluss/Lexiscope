@@ -118,7 +118,7 @@ public final class Tracker {
             if (isReal(player)) playerDied(player);
         } else if (victim instanceof Mob mob) codex.get().get(mob.getType()).ifPresent(entry -> {
             if (entry.isBoss()) bossDied(mob);
-            else if (mob.getKillCredit() instanceof ServerPlayer player && isReal(player) && counted.add(mob.getUUID())) kill(player.getUUID(), id(mob));
+            else if (mob.getKillCredit() instanceof ServerPlayer player && isReal(player) && counted.add(mob.getUUID())) kill(player.getUUID(), mob);
         });
     }
 
@@ -175,7 +175,7 @@ public final class Tracker {
         Set<UUID> winners = new HashSet<>(progress.hurtBy(boss.getUUID()));
         if (boss.getKillCredit() instanceof ServerPlayer player && isReal(player)) winners.add(player.getUUID());
         progress.forget(boss.getUUID());
-        if (!winners.isEmpty() && progress.count(boss.getUUID())) winners.forEach(player -> kill(player, id(boss)));
+        if (!winners.isEmpty() && progress.count(boss.getUUID())) winners.forEach(player -> kill(player, boss));
     }
 
     /** Falling or burning in the middle of a fight counts as a death by the boss too. */
@@ -189,7 +189,10 @@ public final class Tracker {
             givenUp(player.getUUID(), fight.type, part);
             killers.add(fight.type);
         }
-        if (player.getKillCredit() instanceof Mob mob && codex.get().get(mob.getType()).isPresent()) killers.add(id(mob));
+        if (player.getKillCredit() instanceof Mob mob && codex.get().get(mob.getType()).isPresent()) {
+            killers.add(id(mob));
+            codex.get().groupsOf(mob).forEach(group -> killers.add(group.id()));
+        }
         killers.forEach(type -> change(player.getUUID(), type, one -> one.deaths++));
     }
 
@@ -197,10 +200,31 @@ public final class Tracker {
         if (part.best < progress.view(player, type).best()) change(player, type, one -> one.best = part.best);
     }
 
-    private void kill(UUID player, ResourceLocation type) {
-        change(player, type, one -> {
+    /** Also for the special entries the mob belongs to, they have counters of their own. */
+    private void kill(UUID player, Mob mob) {
+        List<ResourceLocation> types = new ArrayList<>(List.of(id(mob)));
+        codex.get().groupsOf(mob).forEach(group -> types.add(group.id()));
+        types.forEach(type -> change(player, type, one -> {
             one.kills++;
             one.met = true;
+        }));
+    }
+
+    /**
+     * Shows a mob to a player as if it had been killed once, without a kill. Nothing happens if the player knows it already.
+     *
+     * @param mob the id of a mob or of a special entry
+     */
+    public void scanned(UUID player, ResourceLocation mob) {
+        if (progress.scanned(player, mob)) news.computeIfAbsent(player, key -> new HashSet<>()).add(mob);
+    }
+
+    /** For operators who want to see what it looks like. */
+    public void setKills(UUID player, ResourceLocation mob, int kills) {
+        change(player, mob, one -> {
+            one.killsBase += one.kills - kills;
+            one.kills = kills;
+            one.met |= kills > 0;
         });
     }
 
@@ -215,7 +239,7 @@ public final class Tracker {
         progress.reset(player, mob, online == null ? null : killed(online), online == null ? null : killedBy(online), ids());
         fights.values().stream().filter(fight -> mob == null || fight.type.equals(mob)).forEach(fight -> fight.players.remove(player));
         if (mob != null) news.computeIfAbsent(player, key -> new HashSet<>()).add(mob);
-        else ids().forEach(one -> news.computeIfAbsent(player, key -> new HashSet<>()).add(one));
+        else codex.get().entries().stream().map(CodexMob::id).forEach(one -> news.computeIfAbsent(player, key -> new HashSet<>()).add(one));
     }
 
     /** What has changed for a player since the last call. */

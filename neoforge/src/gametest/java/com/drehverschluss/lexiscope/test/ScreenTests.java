@@ -1,10 +1,7 @@
 package com.drehverschluss.lexiscope.test;
 
-import static com.drehverschluss.lexiscope.test.Check.equal;
-import static com.drehverschluss.lexiscope.test.Check.that;
-import static com.drehverschluss.lexiscope.test.TestList.id;
-
-import com.drehverschluss.lexiscope.client.BossList;
+import com.drehverschluss.lexiscope.client.EntryList;
+import com.drehverschluss.lexiscope.client.EntryList.Section;
 import com.drehverschluss.lexiscope.client.ScreenMemory;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.client.style.Style;
@@ -24,11 +21,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import static com.drehverschluss.lexiscope.test.Check.equal;
+import static com.drehverschluss.lexiscope.test.Check.that;
+import static com.drehverschluss.lexiscope.test.TestList.id;
 
 /** Everything of the screen that works without a window. */
 final class ScreenTests {
@@ -45,41 +46,44 @@ final class ScreenTests {
     }
 
     private static Line boss(EntityType<?> type, int tier, int level, String mod, String dimension) {
-        return new Line(type, true, false, tier, level, MobKind.HOSTILE, mod, Optional.ofNullable(dimension).map(TestList::id), Optional.empty());
+        return new Line(type, true, false, tier, level, MobKind.HOSTILE, mod, Optional.ofNullable(dimension).map(TestList::id), Optional.empty(), List.of(), Optional.empty());
     }
 
-    private static String name(EntityType<?> type) {
-        return EntityType.getKey(type).getPath();
+    private static String name(Line line) {
+        return EntityType.getKey(line.type()).getPath();
     }
 
     private static List<String> names(List<Line> lines) {
-        return lines.stream().map(line -> name(line.type())).toList();
+        return lines.stream().map(ScreenTests::name).toList();
     }
 
     private static void list() {
         List<Line> lines = List.of(boss(EntityType.COW, 0, 99, "Farm", null), boss(EntityType.ZOMBIE, 2, 10, "Crypt", null), boss(EntityType.BAT, 2, 10, "Farm", null), boss(EntityType.WOLF, 2, 5, "Crypt", null),
-                boss(EntityType.PIG, 1, 50, "Farm", null), new Line(EntityType.FOX, false, false, 0, 0, MobKind.ANIMALS, "Farm", Optional.empty(), Optional.empty()));
-        List<Line> sorted = BossList.sorted(lines, ScreenTests::name);
+                boss(EntityType.PIG, 1, 50, "Farm", null), new Line(EntityType.FOX, false, false, 0, 0, MobKind.ANIMALS, "Farm", Optional.empty(), Optional.empty(), List.of(), Optional.empty()));
+        List<Line> sorted = Section.BOSSES.of(lines, ScreenTests::name);
         equal(names(sorted), List.of("pig", "wolf", "bat", "zombie", "cow"), "tier, level, name, without a tier last, no normal mobs");
-        equal(BossList.choices(sorted), List.of(new BossList.All(), new BossList.Tier(1), new BossList.Tier(2), new BossList.Tier(0)), "only tiers that exist");
-        equal(names(shown(sorted, new BossList.Tier(2), "", false)), List.of("wolf", "bat", "zombie"), "one tier");
-        equal(names(shown(sorted, new BossList.All(), "  CRYPT ", false)), List.of("wolf", "zombie"), "name of the mod");
-        equal(names(shown(sorted, new BossList.All(), "farm b", false)), List.of("bat"), "every word counts");
-        equal(names(shown(sorted, new BossList.Tier(2), "crypt", true)), List.of("zombie"), "all filters together, the wolf is defeated");
-        equal(shown(sorted, new BossList.All(), "nobody", false), List.of(), "nothing fits");
+        equal(Section.BOSSES.choices(sorted), List.of(new EntryList.All(), new EntryList.Tier(1), new EntryList.Tier(2), new EntryList.Tier(0)), "only tiers that exist");
+        equal(names(shown(sorted, new EntryList.Tier(2), "", false)), List.of("wolf", "bat", "zombie"), "one tier");
+        equal(names(shown(sorted, new EntryList.All(), "  CRYPT ", false)), List.of("wolf", "zombie"), "name of the mod");
+        equal(names(shown(sorted, new EntryList.All(), "farm b", false)), List.of("bat"), "every word counts");
+        equal(names(shown(sorted, new EntryList.Tier(2), "crypt", true)), List.of("zombie"), "all filters together, the wolf is defeated");
+        Map<EntityType<?>, String> german = Map.of(EntityType.COW, "Zoglin", EntityType.PIG, "Wächter", EntityType.BAT, "Wolf", EntityType.FOX, "Ähre");
+        equal(Section.MOBS.of(german.keySet().stream().map(type -> new Line(type, false, false, 0, 0, MobKind.ANIMALS, "", Optional.empty(), Optional.empty(), List.of(), Optional.empty())).toList(), line -> german.get(line.type())).stream().map(line -> german.get(line.type())).toList(),
+                List.of("Ähre", "Wächter", "Wolf", "Zoglin"), "letters with dots stand where people look for them");
+        equal(shown(sorted, new EntryList.All(), "nobody", false), List.of(), "nothing fits");
     }
 
-    private static List<Line> shown(List<Line> sorted, BossList.Choice choice, String search, boolean onlyUndefeated) {
-        return BossList.shown(sorted, choice, search, onlyUndefeated, type -> type == EntityType.WOLF ? 3 : 0, ScreenTests::name);
+    private static List<Line> shown(List<Line> sorted, EntryList.Choice choice, String search, boolean onlyUndefeated) {
+        return EntryList.shown(sorted, choice, search, onlyUndefeated, entry -> entry.type() == EntityType.WOLF, ScreenTests::name);
     }
 
     private static void dimensions() {
-        List<Line> bosses = BossList.sorted(List.of(boss(EntityType.COW, 0, 0, "", "minecraft:the_end"), boss(EntityType.PIG, 0, 0, "", null), boss(EntityType.BAT, 0, 0, "", "other:moon"),
+        List<Line> bosses = Section.BOSSES.of(List.of(boss(EntityType.COW, 0, 0, "", "minecraft:the_end"), boss(EntityType.PIG, 0, 0, "", null), boss(EntityType.BAT, 0, 0, "", "other:moon"),
                 boss(EntityType.WOLF, 0, 0, "", "minecraft:overworld")), ScreenTests::name);
-        equal(BossList.choices(bosses), List.of(new BossList.All(), new BossList.Dimension(Optional.of(id("minecraft:overworld"))), new BossList.Dimension(Optional.of(id("minecraft:the_end"))),
-                new BossList.Dimension(Optional.of(id("other:moon"))), new BossList.Dimension(Optional.empty())), "dimensions instead of tiers");
-        equal(names(shown(bosses, new BossList.Dimension(Optional.empty()), "", false)), List.of("pig"), "place unknown");
-        equal(BossList.choices(List.of()), List.of(new BossList.All()), "no bosses at all");
+        equal(Section.BOSSES.choices(bosses), List.of(new EntryList.All(), new EntryList.Dimension(Optional.of(id("minecraft:overworld"))), new EntryList.Dimension(Optional.of(id("minecraft:the_end"))),
+                new EntryList.Dimension(Optional.of(id("other:moon"))), new EntryList.Dimension(Optional.empty())), "dimensions instead of tiers");
+        equal(names(shown(bosses, new EntryList.Dimension(Optional.empty()), "", false)), List.of("pig"), "place unknown");
+        equal(Section.BOSSES.choices(List.of()), List.of(new EntryList.All()), "no bosses at all");
     }
 
     private static void memory() {
@@ -88,24 +92,27 @@ final class ScreenTests {
             ResourceLocation wither = id("minecraft:wither"), dragon = id("minecraft:ender_dragon"), other = id("other:boss");
             ScreenMemory memory = new ScreenMemory(file);
             memory.seen(List.of(wither, dragon));
-            that(!memory.isNew(wither) && memory.selected().isEmpty(), "the first list makes nothing new");
-            memory.select(dragon);
+            that(!memory.isNew(wither) && memory.selected(Section.BOSSES).isEmpty(), "the first list makes nothing new");
+            memory.select(Section.BOSSES, dragon);
+            memory.select(Section.MOBS, id("minecraft:cow"));
+            memory.open(Section.MOBS);
             memory.save();
             memory = new ScreenMemory(file);
-            equal(memory.selected(), Optional.of(dragon), "selected after a restart");
+            equal(memory.selected(Section.BOSSES), Optional.of(dragon), "selected after a restart");
+            equal(memory.section() + " " + memory.selected(Section.MOBS).orElseThrow(), "MOBS minecraft:cow", "the other list, and that it was open");
             memory.seen(List.of(wither, dragon, other));
             that(memory.isNew(other) && !memory.isNew(wither), "only the boss that came later");
             memory.seen(List.of(wither));
             memory.save();
             memory = new ScreenMemory(file);
             that(memory.isNew(other), "still new after a restart, also if it was away in between");
-            memory.select(other);
+            memory.select(Section.BOSSES, other);
             that(!memory.isNew(other), "no longer new once it was selected");
             for (String broken : List.of("", "[]", "{}", "{\"known\": 5, \"new\": []}", "{\"known\": [\"a b\"], \"new\": []}", "{\"known\": [[]], \"new\": []}")) {
                 Files.writeString(file, broken);
                 memory = new ScreenMemory(file);
                 memory.seen(List.of(wither));
-                that(!memory.isNew(wither) && memory.selected().isEmpty(), "starts over with " + broken);
+                that(!memory.isNew(wither) && memory.selected(Section.BOSSES).isEmpty(), "starts over with " + broken);
             }
             Files.delete(file);
             Files.delete(file.getParent());
@@ -166,7 +173,8 @@ final class ScreenTests {
 
     private static void wire(GameTestHelper helper) {
         CodexList list = new CodexList(List.of(boss(EntityType.WITHER, 6, 300, "Minecraft", "minecraft:the_nether"),
-                new Line(EntityType.COW, false, false, 0, 0, MobKind.WATER, "Minecraft", Optional.empty(), Optional.of(new Model(1.5F, List.of(0.5F, -1F), 180)))));
+                new Line(EntityType.COW, false, false, 0, 0, MobKind.WATER, "Minecraft", Optional.empty(), Optional.of(new Model(1.5F, List.of(0.5F, -1F), 180)), List.of(1, 5), Optional.empty()),
+                new Line(EntityType.PIG, false, false, 0, 0, MobKind.SPECIAL, "Farm", Optional.empty(), Optional.empty(), List.of(1, 2, 5, 10), Optional.of(new CodexList.Special(3, id("farm:lexiscope_group/gold"), "Gold", "Somewhere", "")))));
         equal(TestList.overTheWire(helper, CodexList.STREAM_CODEC, list, 200), list, "list with level and model");
     }
 }

@@ -2,6 +2,7 @@ package com.drehverschluss.lexiscope.strength;
 
 import com.drehverschluss.lexiscope.data.Range;
 import java.util.Optional;
+import java.util.OptionalInt;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -20,6 +21,11 @@ public interface StrengthSource {
     /** The levels this kind of mob can have at a place, empty if this source knows no levels. */
     default Optional<Range> levels(EntityType<?> type, ServerLevel level, BlockPos place) {
         return Optional.empty();
+    }
+
+    /** The World Tier of a player or something like it, empty if this source knows none. Some loot depends on it. */
+    default OptionalInt worldTier(ServerPlayer player) {
+        return OptionalInt.empty();
     }
 
     /**

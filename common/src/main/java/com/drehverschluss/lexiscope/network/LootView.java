@@ -36,7 +36,7 @@ public record LootView(int mob, List<Use> uses, List<Integer> lines, List<Row> r
     public static LootView of(int mob, Drops drops, ToIntFunction<ResourceLocation> problems) {
         return new LootView(mob, drops.uses().stream().map(use -> new Use(use.table().map(ResourceLocation::toString).orElse(""), use.origin(), use.from(), use.table().map(problems::applyAsInt).orElse(0))).toList(),
                 drops.lines().stream().map(Drops.Line::use).toList(),
-                drops.rows().stream().limit(MobDrops.MOST_ROWS).map(row -> new Row(row.file().table().toString(), row.id().toString(), row.use(), problems.applyAsInt(row.file().table()))).toList());
+                drops.rows().stream().limit(MobDrops.MOST_ROWS).map(row -> new Row(row.table().map(ResourceLocation::toString).orElse(""), row.id().toString(), row.use(), row.table().map(problems::applyAsInt).orElse(0))).toList());
     }
 
     private void write(FriendlyByteBuf to) {

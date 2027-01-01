@@ -1,0 +1,9 @@
+{
+  "name": "Marked undead",
+  "model": "minecraft:wither_skeleton",
+  "members": "#minecraft:undead",
+  "marker": { "persistent_data": "lexi.boss" },
+  "about": "Appears at night, very rarely",
+  "rule_source": "elite",
+  "steps": [1, 2, 5, 10]
+}

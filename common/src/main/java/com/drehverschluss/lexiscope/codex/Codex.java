@@ -1,12 +1,15 @@
 package com.drehverschluss.lexiscope.codex;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.data.DropFiles;
 import com.drehverschluss.lexiscope.data.EntryFiles;
+import com.drehverschluss.lexiscope.data.GroupFiles;
 import com.drehverschluss.lexiscope.platform.Services;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +18,8 @@ import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.NumericTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -26,10 +31,18 @@ import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 public final class Codex {
     private final Map<EntityType<?>, CodexMob> mobs;
     private final Set<EntityType<?>> hidden;
+    private final List<CodexMob> groups;
+    private final Map<Integer, CodexMob> byKey = new HashMap<>();
+    private final Map<ResourceLocation, CodexMob> byId = new HashMap<>();
 
-    private Codex(Map<EntityType<?>, CodexMob> mobs, Set<EntityType<?>> hidden) {
+    private Codex(Map<EntityType<?>, CodexMob> mobs, Set<EntityType<?>> hidden, List<CodexMob> groups) {
         this.mobs = Collections.unmodifiableMap(mobs);
         this.hidden = Set.copyOf(hidden);
+        this.groups = List.copyOf(groups);
+        entries().forEach(one -> {
+            byKey.put(one.key(), one);
+            byId.put(one.id(), one);
+        });
     }
 
     private record Seen(EntityType<?> type, MobKind kind, String modName) {}
@@ -67,7 +80,7 @@ public final class Codex {
             FoundBy foundBy = foundBy(one.type, files, barBosses, seenInFights);
             int tagTier = MobTags.tier(one.type);
             int tier = !foundBy.boss ? 0 : tagTier > 0 ? tagTier : files.flatMap(merged -> merged.entry().tier()).orElse(0);
-            all.add(new CodexMob(one.type, foundBy, tier, foundBy.boss && one.type.is(MobTags.MINIBOSS), one.kind, one.modName, files));
+            all.add(new CodexMob(one.type, foundBy, tier, foundBy.boss && one.type.is(MobTags.MINIBOSS), one.kind, one.modName, files, Optional.empty()));
         }
         all.sort(Comparator.comparing((CodexMob mob) -> !mob.isBoss()).thenComparing(CodexMob::tier).thenComparing(CodexMob::id));
         Map<EntityType<?>, CodexMob> mobs = new LinkedHashMap<>();
@@ -77,7 +90,22 @@ public final class Codex {
         for (EntryFiles.Merged merged : EntryFiles.all()) {
             if (!known.contains(merged.entry().entity())) Constants.LOG.warn("Lexiscope: {} is not a mob, its files do nothing: {}", merged.entry().entity(), merged.files());
         }
-        return new Codex(mobs, hidden);
+        return new Codex(mobs, hidden, groups(seen));
+    }
+
+    /** The entries that stand for several mobs, one for each file. */
+    private static List<CodexMob> groups(List<Seen> seen) {
+        List<CodexMob> groups = new ArrayList<>();
+        for (DropFiles.Named<GroupFiles.Group> file : GroupFiles.current().groups()) {
+            EntityType<?> model = BuiltInRegistries.ENTITY_TYPE.get(file.content().model());
+            if (seen.stream().noneMatch(one -> one.type == model)) {
+                Constants.LOG.warn("Lexiscope: leaving out {}, {} is not a mob that can be shown", file.file(), file.content().model());
+                continue;
+            }
+            String mod = file.content().mod().orElseGet(() -> Services.PLATFORM.modName(file.file().getNamespace(), Codex.class));
+            groups.add(new CodexMob(model, FoundBy.NOTHING, 0, false, MobKind.SPECIAL, mod, Optional.empty(), Optional.of(new CodexMob.Special(groups.size(), file))));
+        }
+        return groups;
     }
 
     private static FoundBy foundBy(EntityType<?> type, Optional<EntryFiles.Merged> files, Set<EntityType<?>> barBosses, Set<ResourceLocation> seenInFights) {
@@ -117,9 +145,42 @@ public final class Codex {
         Constants.LOG.debug("Lexiscope: details", error);
     }
 
-    /** Bosses first (by tier), then the other mobs. */
+    /** Bosses first (by tier), then the other mobs. Without the entries that stand for several mobs. */
     public Collection<CodexMob> mobs() {
         return mobs.values();
+    }
+
+    /** All mobs, and the entries that stand for several of them. */
+    public List<CodexMob> entries() {
+        List<CodexMob> all = new ArrayList<>(mobs.values());
+        all.addAll(groups);
+        return all;
+    }
+
+    /** The special entries this mob belongs to. */
+    public List<CodexMob> groupsOf(Mob mob) {
+        return groups.isEmpty() ? List.of() : groups.stream().filter(group -> fits(mob, group.special().orElseThrow().file().content())).toList();
+    }
+
+    private static boolean fits(Mob mob, GroupFiles.Group group) {
+        EntityType<?> type = mob.getType();
+        if (!group.members().isEmpty() && group.members().stream().noneMatch(one -> MobTags.fits(type, one))) return false;
+        if (group.marker().isEmpty()) return true;
+        GroupFiles.Marker marker = group.marker().get();
+        return marker.tag().map(tag -> mob.getTags().contains(tag)).orElse(true) && marker.persistentData().map(name -> isSet(Services.PLATFORM.persistentData(mob).get(name))).orElse(true);
+    }
+
+    private static boolean isSet(@Nullable Tag value) {
+        return value != null && !(value instanceof NumericTag number && number.getAsDouble() == 0);
+    }
+
+    /** @param key as in packets */
+    public Optional<CodexMob> get(int key) {
+        return Optional.ofNullable(byKey.get(key));
+    }
+
+    public Optional<CodexMob> get(ResourceLocation id) {
+        return Optional.ofNullable(byId.get(id));
     }
 
     public Optional<CodexMob> get(EntityType<?> type) {

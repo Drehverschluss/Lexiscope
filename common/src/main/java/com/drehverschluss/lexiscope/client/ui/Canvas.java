@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -213,6 +214,11 @@ public final class Canvas {
         draw(item, place, size, () -> graphics.renderFakeItem(item, 0, 0));
     }
 
+    /** Lets the item that was just drawn there look pale. Only the item: like for recipes nobody has the items for, the game draws it where something is in front. */
+    public void veil(Rect place, StyleColor color) {
+        graphics.fill(RenderType.guiGhostRecipeOverlay(), place.x, place.y, place.right(), place.bottom(), style.color(color));
+    }
+
     /** An item like in a slot of the inventory, so that other mods can add what they always add there. */
     public void item(ItemStack item, Rect place, int size) {
         draw(item, place, size, () -> slots.draw(graphics, item));
@@ -272,7 +278,24 @@ public final class Canvas {
 
     /** Centered in both directions. */
     public void textIn(String text, Rect place, StyleColor color) {
-        textMiddle(text, place.x + place.width / 2, place.y + (place.height - this.text.capitals()) / 2, this.text, color);
+        textIn(text, place, this.text, color);
+    }
+
+    public void textIn(String text, Rect place, Style.Letters letters, StyleColor color) {
+        textMiddle(text, place.x + place.width / 2, place.y + (place.height - letters.capitals()) / 2, letters, color);
+    }
+
+    /** Centered around the middle of a narrow place: in small letters if it is too wide, and if that is not enough in several lines. */
+    public void noteIn(String text, int x, int y, int width, StyleColor color) {
+        Style.Letters letters = fits(text, width, this.text) ? this.text : small;
+        if (fits(text, width, letters)) {
+            textMiddle(text, x + width / 2, y, letters, color);
+            return;
+        }
+        for (String line : known(text, letters, width, () -> font.getSplitter().splitLines(in(letters, text), width / letters.pixels(), net.minecraft.network.chat.Style.EMPTY).stream().map(FormattedText::getString).toList())) {
+            textMiddle(line, x + width / 2, y, letters, color);
+            y += Math.round(letters.capitals() * 1.5F);
+        }
     }
 
     public boolean fits(String text, int width, Style.Letters letters) {

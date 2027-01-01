@@ -10,11 +10,15 @@ import com.drehverschluss.lexiscope.drops.DropCheck;
 import com.drehverschluss.lexiscope.drops.Finding;
 import com.drehverschluss.lexiscope.places.PlaceIndex;
 import com.drehverschluss.lexiscope.places.PlaceOrigin;
+import com.drehverschluss.lexiscope.platform.Services;
 import com.drehverschluss.lexiscope.progress.MobProgress;
 import com.drehverschluss.lexiscope.strength.Strength;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.io.IOException;
@@ -35,6 +39,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.ClickEvent;
@@ -44,7 +49,10 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 
-/** {@code /lexiscope list [bosses|mobs]}, {@code /lexiscope info <mob>}, {@code /lexiscope check} and {@code /lexiscope progress reset <player> [mob]} for operators. */
+/**
+ * {@code /lexiscope list [bosses|mobs]}, {@code info <mob>}, {@code check}, {@code progress reset <player> [mob]}, {@code progress set <player> <mob> <kills>} and
+ * {@code unlocking <open|kills>} for operators.
+ */
 public final class LexiscopeCommand {
     /** A longer list goes into a file, the chat only shows the beginning. */
     private static final int MOST_LINES = 20;
@@ -63,18 +71,56 @@ public final class LexiscopeCommand {
                 .then(Commands.literal("check").executes(command -> check(command.getSource())))
                 .then(Commands.literal("progress").then(Commands.literal("reset").then(Commands.argument("player", GameProfileArgument.gameProfile())
                         .executes(command -> reset(command.getSource(), GameProfileArgument.getGameProfiles(command, "player"), null))
-                        .then(Commands.argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE)).suggests(LexiscopeCommand::suggest)
-                                .executes(command -> reset(command.getSource(), GameProfileArgument.getGameProfiles(command, "player"), ResourceArgument.getResource(command, "mob", Registries.ENTITY_TYPE).value())))))));
+                        .then(Commands.argument("mob", ResourceLocationArgument.id()).suggests(LexiscopeCommand::suggestEntries)
+                                .executes(command -> reset(command.getSource(), GameProfileArgument.getGameProfiles(command, "player"), entry(command))))))
+                        .then(Commands.literal("set").then(Commands.argument("player", GameProfileArgument.gameProfile()).then(Commands.argument("mob", ResourceLocationArgument.id()).suggests(LexiscopeCommand::suggestEntries)
+                                .then(Commands.argument("kills", IntegerArgumentType.integer(0)).executes(command -> set(command.getSource(), GameProfileArgument.getGameProfiles(command, "player"), entry(command), IntegerArgumentType.getInteger(command, "kills"))))))))
+                .then(Commands.literal("unlocking").executes(command -> unlocking(command.getSource(), null))
+                        .then(Commands.literal("open").executes(command -> unlocking(command.getSource(), false)))
+                        .then(Commands.literal("kills").executes(command -> unlocking(command.getSource(), true)))));
+    }
+
+    private static final DynamicCommandExceptionType UNKNOWN = new DynamicCommandExceptionType(id -> ServerTexts.of("info.unknown", id.toString()));
+
+    private static CompletableFuture<Suggestions> suggestEntries(CommandContext<CommandSourceStack> command, SuggestionsBuilder builder) {
+        return SharedSuggestionProvider.suggestResource(CodexServer.of(command.getSource().getServer()).codex().entries().stream().map(CodexMob::id), builder);
+    }
+
+    private static CodexMob entry(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
+        ResourceLocation id = ResourceLocationArgument.getId(command, "mob");
+        return CodexServer.of(command.getSource().getServer()).codex().get(id).orElseThrow(() -> UNKNOWN.create(id));
+    }
+
+    private static Component name(CodexMob mob) {
+        return mob.special().<Component>map(special -> Component.translatable(special.file().content().name())).orElseGet(() -> ServerTexts.name(mob.type()));
+    }
+
+    /** Only the counter of Lexiscope, the statistics of the game stay. To see what a player sees after so many kills. */
+    private static int set(CommandSourceStack source, Collection<GameProfile> players, CodexMob mob, int kills) {
+        for (GameProfile player : players) {
+            CodexServer.of(source.getServer()).tracker().setKills(player.getId(), mob.id(), kills);
+            say(source, ServerTexts.of("set", player.getName(), name(mob), kills));
+        }
+        return players.size();
+    }
+
+    /** @param byKills null only asks */
+    private static int unlocking(CommandSourceStack source, @Nullable Boolean byKills) {
+        if (byKills != null) Services.PLATFORM.setMobsByKills(byKills);
+        CodexServer.of(source.getServer()).checkSettings();
+        boolean now = Services.PLATFORM.mobsByKills();
+        say(source, ServerTexts.of(now ? "unlocking.kills" : "unlocking.open"));
+        return now ? 1 : 0;
     }
 
     private static CompletableFuture<Suggestions> suggest(CommandContext<CommandSourceStack> command, SuggestionsBuilder builder) {
         return SharedSuggestionProvider.suggestResource(CodexServer.of(command.getSource().getServer()).codex().mobs().stream().map(CodexMob::id), builder);
     }
 
-    private static int reset(CommandSourceStack source, Collection<GameProfile> players, @Nullable EntityType<?> mob) {
+    private static int reset(CommandSourceStack source, Collection<GameProfile> players, @Nullable CodexMob mob) {
         for (GameProfile player : players) {
-            CodexServer.of(source.getServer()).tracker().reset(player.getId(), mob == null ? null : EntityType.getKey(mob));
-            say(source, mob == null ? ServerTexts.of("reset.all", player.getName()) : ServerTexts.of("reset.mob", player.getName(), ServerTexts.name(mob)));
+            CodexServer.of(source.getServer()).tracker().reset(player.getId(), mob == null ? null : mob.id());
+            say(source, mob == null ? ServerTexts.of("reset.all", player.getName()) : ServerTexts.of("reset.mob", player.getName(), name(mob)));
         }
         return players.size();
     }

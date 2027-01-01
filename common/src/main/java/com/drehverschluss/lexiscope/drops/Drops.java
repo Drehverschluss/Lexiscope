@@ -15,22 +15,30 @@ import net.minecraft.world.item.ItemStack;
  * @param rows in the order of the files, only those this mob has
  * @param uses the tables behind it, the own one first
  * @param tables all tables that can be reached from there, also the missing ones
+ * @param asksPlace at another place it can be something else
  */
-public record Drops(List<Line> lines, List<Row> rows, List<Use> uses, Set<ResourceLocation> tables) {
+public record Drops(List<Line> lines, List<Row> rows, List<Use> uses, Set<ResourceLocation> tables, boolean asksPlace) {
+    static final Drops NOTHING = new Drops(List.of(), List.of(), List.of(), Set.of(), false);
+
     /**
      * @param chance for at least one of it in a kill, empty if something is in the way that Lexiscope does not understand or that is not met in a usual kill
      * @param amount how many if any
      * @param average over many kills, also those without it
      * @param only no other place is known to get it from
      * @param use where it comes from, a place in {@link Drops#uses}
+     * @param why it does not come in a usual kill at this place, empty if it does or if nobody knows
+     * @param variants only mobs of these sizes or colors have it, translation keys. Empty if all of them have it
      */
-    public record Line(ItemStack item, Optional<Double> chance, Range amount, double average, boolean only, Recipes.Uses made, String note, int use) {}
+    public record Line(ItemStack item, Optional<Double> chance, Range amount, double average, boolean only, Recipes.Uses made, String note, int use, Optional<Why> why, List<String> variants) {}
 
     /**
+     * @param id the file it is from
+     * @param table empty if the items are in no table
      * @param chance for at least one item of it in a kill
-     * @param items every item with its own chance in a kill
+     * @param items every item with its own chance in a kill. If the row does not come here, the ones that come elsewhere
+     * @param why it does not come in a usual kill at this place
      */
-    public record Row(DropFiles.Row file, ResourceLocation id, Optional<Double> chance, Range amount, List<Item> items, int use) {}
+    public record Row(DropFiles.Look look, ResourceLocation id, Optional<ResourceLocation> table, Optional<Double> chance, Range amount, List<Item> items, int use, Optional<Why> why) {}
 
     public record Item(ItemStack item, Optional<Double> chance) {}
 

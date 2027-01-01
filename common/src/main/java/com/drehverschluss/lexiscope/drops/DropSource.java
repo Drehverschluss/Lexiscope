@@ -14,7 +14,7 @@ import net.minecraft.server.MinecraftServer;
  * it is switched off, everything else goes on.
  */
 public interface DropSource {
-    /** What this source knows about one mob. Called once for every mob after the start and after {@code /reload}. */
+    /** What this source knows about one mob. Called again after {@code /reload}, and for mobs whose drops depend on the place whenever somebody asks. */
     void collect(MinecraftServer server, CodexMob mob, Out out);
 
     /** Entries of loot tables that only this source can read, written as entries of the game. Empty if it does not know this one. */

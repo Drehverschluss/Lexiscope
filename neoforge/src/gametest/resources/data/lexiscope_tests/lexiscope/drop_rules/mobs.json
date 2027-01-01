@@ -1,0 +1,16 @@
+{
+  "world_tier_factor": [1, 2],
+  "rows": [
+    { "id": "gear", "name": "Gear", "icon": "minecraft:iron_sword", "order": 10, "chance": { "normal": 0.005 }, "pools": [{ "tag": "lexiscope_tests:stones" }] },
+    { "id": "unique", "order": 20, "rare": true, "chance": { "normal": 0.00008, "elite": 0.0012 }, "world_tier": true, "table": "lexiscope_tests:rows/gems" },
+    { "id": "crystal", "name": "Crystal", "order": 30, "rare": true, "chance_of": "unique", "from_level": 50, "pools": [{ "tag": "lexiscope_tests:stones" }] },
+    { "id": "dungeon", "name": "Dungeon loot", "order": 40, "where": "only in dungeons" },
+    { "id": "nether", "name": "Nether loot", "order": 50, "places": [{ "dimension": "minecraft:the_nether", "table": "lexiscope_tests:rows/gems", "chance": 0.5 }] },
+    { "id": "later", "name": "Later", "chance": { "normal": 0.1 }, "table": "lexiscope_tests:tier_%s" },
+    { "id": "nothing", "chance": { "normal": 0.1 } }
+  ],
+  "dungeon": [
+    { "structures": "minecraft:fortress", "table": "lexiscope_tests:rows/gems", "chance": 0.02, "chest_rare": 0.004 },
+    { "structures": "minecraft:mineshaft", "table": "lexiscope_tests:rows/gems", "chance": 0.06, "note": "easy" }
+  ]
+}

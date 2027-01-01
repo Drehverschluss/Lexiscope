@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -108,10 +109,13 @@ public final class Encounters {
 
     /** The structure a mob stands in. The smallest one if there are several, a boss room can be inside something large. */
     public static Optional<Place> structureAt(Mob mob) {
-        if (!(mob.level() instanceof ServerLevel level)) return Optional.empty();
+        return mob.level() instanceof ServerLevel level ? structureAt(level, mob.blockPosition()) : Optional.empty();
+    }
+
+    public static Optional<Place> structureAt(ServerLevel level, BlockPos at) {
         var registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
-        return level.structureManager().getAllStructuresAt(mob.blockPosition()).keySet().stream()
-                .map(structure -> Map.entry(structure, level.structureManager().getStructureWithPieceAt(mob.blockPosition(), structure)))
+        return level.structureManager().getAllStructuresAt(at).keySet().stream()
+                .map(structure -> Map.entry(structure, level.structureManager().getStructureWithPieceAt(at, structure)))
                 .filter(entry -> entry.getValue().isValid())
                 .min(Comparator.comparingLong((Map.Entry<Structure, net.minecraft.world.level.levelgen.structure.StructureStart> entry) -> {
                     var box = entry.getValue().getBoundingBox();

@@ -4,7 +4,10 @@ import com.drehverschluss.lexiscope.Names;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.MobEntry.Place;
 import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.drops.Why;
+import com.drehverschluss.lexiscope.network.CodexList.Line;
 import com.drehverschluss.lexiscope.network.MobDetails;
+import com.drehverschluss.lexiscope.places.Here;
 import com.drehverschluss.lexiscope.places.PlaceOrigin;
 import java.text.NumberFormat;
 import java.util.ArrayList;
@@ -20,6 +23,7 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import org.apache.commons.lang3.StringUtils;
 
 /** Turns what the server says into short texts in the language of the player. Without client classes, so that the fixed tests can use it. */
 public final class ScreenTexts {
@@ -34,6 +38,15 @@ public final class ScreenTexts {
 
     public static String name(EntityType<?> type) {
         return type.getDescription().getString();
+    }
+
+    public static String name(Line entry) {
+        return entry.special().map(special -> words(special.name())).orElseGet(() -> name(entry.type()));
+    }
+
+    /** Some texts say "this boss", then there is another one for mobs. */
+    public static String text(Line entry, String key) {
+        return text(entry.boss() ? key : key + ".mob");
     }
 
     /** What files call a name can be a translation key or already the text. */
@@ -91,6 +104,11 @@ public final class ScreenTexts {
         return format.format(percent < 100 && percent > 99.9 ? 99.9 : percent) + "%";
     }
 
+    /** For normal mobs, whose chances can be very small: "2.5%", but "1 in 12,500". */
+    public static String rare(double chance, Locale locale) {
+        return chance > 0 && chance < 0.01 ? text("drops.one_in", NumberFormat.getIntegerInstance(locale).format(Math.round(1 / chance))) : percent(chance, locale);
+    }
+
     public static String range(Range range, Locale locale) {
         String low = number(range.min(), locale), high = number(range.max(), locale);
         return low.equals(high) ? low : low + "–" + high;
@@ -104,6 +122,60 @@ public final class ScreenTexts {
     /** "Melee, ranged". */
     public static String attacks(List<AttackKind> kinds) {
         return kinds.stream().map(kind -> text("attack." + kind.getSerializedName())).collect(Collectors.joining(", "));
+    }
+
+    // ------------------------------------------------------------ why not
+
+    /** Why something does not come: "Only in the Nether", "If a skeleton kills it". */
+    public static String why(Why why) {
+        List<String> names = names(why);
+        String some = String.join(", ", names.subList(0, Math.min(2, names.size())));
+        if (names.size() > 2) some = text("place.and_more", some, names.size() - 2);
+        return switch (why.kind()) {
+            case WORDS, LEVEL -> why.kind() == Why.Kind.LEVEL ? text("why.level", some) : StringUtils.capitalize(some);
+            case PLACE, LIGHTNING, CONDITIONS -> text("why." + why.kind().key());
+            default -> names.isEmpty() ? text("why.place") : text("why." + why.kind().key(), some);
+        };
+    }
+
+    /** All of them if the text is too short for them. */
+    public static List<String> whyAll(Why why) {
+        List<String> names = names(why);
+        return names.size() > 2 ? names : List.of();
+    }
+
+    private static List<String> names(Why why) {
+        return why.what().stream().map(one -> switch (why.kind()) {
+            case WORDS -> words(one);
+            case DIMENSION, BIOME, STRUCTURE, KILLER -> named(why.kind(), one);
+            default -> one;
+        }).distinct().toList();
+    }
+
+    /** Tags have no names in the game, so a file can give them one. Otherwise the id says enough. */
+    private static String named(Why.Kind kind, String idOrTag) {
+        boolean isTag = idOrTag.startsWith("#");
+        ResourceLocation id = ResourceLocation.tryParse(isTag ? idOrTag.substring(1) : idOrTag);
+        if (id == null) return idOrTag;
+        String key = "lexiscope." + kind.key() + (isTag ? ".tag." : ".") + id.toLanguageKey().replace('/', '.');
+        if (Language.getInstance().has(key)) return Language.getInstance().getOrDefault(key);
+        if (isTag) return Names.readable(id.getPath());
+        return switch (kind) {
+            case DIMENSION -> dimension(id);
+            case BIOME -> biome(id);
+            case STRUCTURE -> structure(id);
+            default -> BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(ScreenTexts::name).orElseGet(() -> Names.readable(id.getPath()));
+        };
+    }
+
+    /** "Here: The Nether, Soul Sand Valley, level 60". */
+    public static String here(Here.View here, Locale locale) {
+        List<String> parts = new ArrayList<>(List.of(dimension(here.dimension())));
+        here.biome().ifPresent(id -> parts.add(biome(id)));
+        here.structure().ifPresent(id -> parts.add(structure(id)));
+        here.mobLevel().ifPresent(level -> parts.add(text("here.level", range(level, locale))));
+        here.worldTier().ifPresent(tier -> parts.add(text("here.world_tier", tier)));
+        return text("here", String.join(", ", parts));
     }
 
     // ------------------------------------------------------------ places

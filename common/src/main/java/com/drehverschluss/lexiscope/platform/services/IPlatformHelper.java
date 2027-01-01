@@ -1,8 +1,10 @@
 package com.drehverschluss.lexiscope.platform.services;
 
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 
 /** Facts about the loader and the installed mods. */
 public interface IPlatformHelper {
@@ -19,6 +21,15 @@ public interface IPlatformHelper {
 
     /** A player that is not in the world, for questions about somebody who kills a mob. Always the same one. */
     ServerPlayer nobody(ServerLevel level);
+
+    /** What mods have written on a mob. Changes of it do nothing good. */
+    CompoundTag persistentData(Entity entity);
+
+    /** The setting of the server: players unlock normal mobs by kills. Otherwise everything is open right away. */
+    boolean mobsByKills();
+
+    /** Changes the setting and its file. */
+    void setMobsByKills(boolean on);
 
     /** All installed mods as "id=version". */
     List<String> modVersions();

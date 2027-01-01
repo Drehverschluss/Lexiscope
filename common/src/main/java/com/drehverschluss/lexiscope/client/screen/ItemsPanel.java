@@ -7,8 +7,8 @@ import com.drehverschluss.lexiscope.client.ui.ItemGrid;
 import com.drehverschluss.lexiscope.network.DropItems.Entry;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
+import java.util.function.DoubleFunction;
 import java.util.function.Supplier;
 import net.minecraft.world.item.ItemStack;
 
@@ -19,7 +19,7 @@ final class ItemsPanel extends Panel {
 
     private final String title, note;
     private final Supplier<Optional<Content>> content;
-    private final Locale locale;
+    private final DoubleFunction<String> text;
     private final ItemGrid grid = new ItemGrid();
     /** -1 for everything. */
     private int filter = -1;
@@ -27,12 +27,12 @@ final class ItemsPanel extends Panel {
     private List<Entry> shown = List.of();
     private List<ItemStack> items = List.of();
 
-    /** @param content empty until the server has answered */
-    ItemsPanel(String key, String title, String note, Locale locale, Supplier<Optional<Content>> content) {
+    /** @param text writes a chance @param content empty until the server has answered */
+    ItemsPanel(String key, String title, String note, DoubleFunction<String> text, Supplier<Optional<Content>> content) {
         super(key);
         this.title = title;
         this.note = note;
-        this.locale = locale;
+        this.text = text;
         this.content = content;
         scroller = grid.scroller;
     }
@@ -57,7 +57,7 @@ final class ItemsPanel extends Panel {
         if (from != all) choose(filter, all);
         title(canvas, head, title, note, buttons(canvas, head, known.get()));
         int over = grid.draw(canvas, body, canvas.size(43), canvas.itemDot(), items);
-        String left = over < 0 ? "" : shown.get(over).chance().map(chance -> ScreenTexts.text("drops.chance_of", name(shown.get(over).item()), ScreenTexts.percent(chance, locale)))
+        String left = over < 0 ? "" : shown.get(over).chance().map(chance -> ScreenTexts.text("drops.chance_of", name(shown.get(over).item()), text.apply(chance)))
                 .orElse(ScreenTexts.text("drops.sometimes"));
         foot(canvas, foot, left, StyleColor.LEATHER_HEAD, shown.size() == 1 ? "" : ScreenTexts.text("drops.items", shown.size()));
     }

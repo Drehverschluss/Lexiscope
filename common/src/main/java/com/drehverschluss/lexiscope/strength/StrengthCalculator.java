@@ -43,17 +43,12 @@ public final class StrengthCalculator {
      */
     public static Optional<Strength> calculate(CodexMob mob, ServerLevel level, BlockPos place, @Nullable ServerPlayer player) {
         Map<ResourceLocation, Range> base = mob.files().map(files -> files.entry().baseAttributes()).orElse(Map.of());
-        Optional<Range> levels = Optional.empty();
-        for (StrengthSource source : StrengthSources.all()) {
-            Optional<Range> own = StrengthSources.ask(source, one -> one.levels(mob.type(), level, place));
-            if (levels.isEmpty()) levels = own;
-        }
+        Optional<Range> levels = StrengthSources.levels(mob.type(), level, place);
         // Once with the smallest numbers, and only if something varies once more with the largest.
         Optional<Strength> low = read(mob, base, levels, false, level, place, player);
         if (low.isEmpty() || base.values().stream().allMatch(Range::isFixed) && levels.map(Range::isFixed).orElse(true)) return low;
-        Optional<Range> known = levels;
         return read(mob, base, levels, true, level, place, player).map(high -> new Strength(low.get().health().with(high.health()), low.get().armor().with(high.armor()),
-                low.get().toughness().with(high.toughness()), high.attackKinds(), low.get().attack().flatMap(one -> high.attack().map(one::with)), known, high.perPlayer(), high.sources(), false));
+                low.get().toughness().with(high.toughness()), high.attackKinds(), low.get().attack().flatMap(one -> high.attack().map(one::with)), levels, high.perPlayer(), high.sources(), false));
     }
 
     private static Optional<Strength> read(CodexMob entry, Map<ResourceLocation, Range> base, Optional<Range> levels, boolean high, ServerLevel level, BlockPos place, @Nullable ServerPlayer player) {

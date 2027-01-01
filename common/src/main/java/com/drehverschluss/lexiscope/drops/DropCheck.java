@@ -6,7 +6,10 @@ import com.drehverschluss.lexiscope.codex.FoundBy;
 import com.drehverschluss.lexiscope.codex.MobTags;
 import com.drehverschluss.lexiscope.data.DropFiles;
 import com.drehverschluss.lexiscope.data.EntryFiles;
+import com.drehverschluss.lexiscope.data.GroupFiles;
 import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.data.RuleFiles;
+import com.drehverschluss.lexiscope.data.StepFiles;
 import com.drehverschluss.lexiscope.network.MobDrops;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -106,12 +109,20 @@ public final class DropCheck {
 
     private void files() {
         DropFiles.Loaded files = DropFiles.current();
-        files.broken().forEach(one -> add(Optional.empty(), Finding.Kind.BROKEN_FILE, one.file().toString(), one.reason(), ""));
+        for (List<DropFiles.Broken> broken : List.of(files.broken(), RuleFiles.current().broken(), GroupFiles.current().broken(), StepFiles.current().broken())) {
+            broken.forEach(one -> add(Optional.empty(), Finding.Kind.BROKEN_FILE, one.file().toString(), one.reason(), ""));
+        }
         for (DropFiles.Named<DropFiles.Row> row : files.rows()) {
             String file = row.file().toString();
             table(row.content().table(), file);
-            row.content().icon().filter(icon -> !BuiltInRegistries.ITEM.containsKey(icon)).ifPresent(icon -> add(Optional.empty(), Finding.Kind.MISSING_ITEM, icon.toString(), "", file));
-            row.content().filters().forEach(filter -> items(filter.items(), file));
+            look(row.content().look(), file);
+        }
+        for (DropFiles.Named<RuleFiles.Rules> rules : RuleFiles.current().files()) for (RuleFiles.Rule rule : rules.content().rows()) {
+            String file = rules.file().toString();
+            look(rule.look(), file);
+            rule.table().ifPresent(table -> table(table, file));
+            rule.places().forEach(place -> place.table().ifPresent(table -> table(table, file)));
+            items(rule.pools().stream().map(pool -> new TagOrElementLocation(pool.tag(), true)).toList(), file);
         }
         for (DropFiles.Named<DropFiles.Source> source : files.sources()) {
             table(source.content().table(), source.file().toString());
@@ -123,6 +134,11 @@ public final class DropCheck {
             });
             return true;
         }, false);
+    }
+
+    private void look(DropFiles.Look look, String file) {
+        look.icon().filter(icon -> !BuiltInRegistries.ITEM.containsKey(icon)).ifPresent(icon -> add(Optional.empty(), Finding.Kind.MISSING_ITEM, icon.toString(), "", file));
+        look.filters().forEach(filter -> items(filter.items(), file));
     }
 
     /** Only if it is not already reported for a boss. */

@@ -1,6 +1,7 @@
 package com.drehverschluss.lexiscope.client;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.client.EntryList.Section;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -11,6 +12,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -18,7 +21,7 @@ import javax.annotation.Nullable;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * What the screen remembers between two starts of the game: the boss that was open last, and which bosses this player has already seen in a list. A boss that
+ * What the screen remembers between two starts of the game: the list that was open last, the entry that was open in each of them, and which bosses this player has already seen in a list. A boss that
  * was in no list before is "new" until it is selected. The very first list makes nothing new. If the file is lost, only that is lost.
  */
 public final class ScreenMemory {
@@ -26,8 +29,8 @@ public final class ScreenMemory {
 
     private final Path file;
     private final Set<ResourceLocation> known = new TreeSet<>(), fresh = new TreeSet<>();
-    @Nullable
-    private ResourceLocation selected;
+    private final Map<Section, ResourceLocation> selected = new EnumMap<>(Section.class);
+    private Section section = Section.BOSSES;
     private boolean changed;
 
     public ScreenMemory(Path file) {
@@ -37,12 +40,21 @@ public final class ScreenMemory {
             JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
             read(json.getAsJsonArray("known"), known);
             read(json.getAsJsonArray("new"), fresh);
-            selected = json.has("selected") ? ResourceLocation.tryParse(json.get("selected").getAsString()) : null;
+            for (Section one : Section.values()) {
+                ResourceLocation id = json.has(key(one)) ? ResourceLocation.tryParse(json.get(key(one)).getAsString()) : null;
+                if (id != null) selected.put(one, id);
+                if (json.has("section") && json.get("section").getAsString().equals(one.key())) section = one;
+            }
         } catch (IOException | RuntimeException e) {
             known.clear();
             fresh.clear();
+            selected.clear();
             Constants.LOG.warn("Lexiscope: can't read {}, starting over: {}", file, e.toString());
         }
+    }
+
+    private static String key(Section section) {
+        return section == Section.BOSSES ? "selected" : "selected_" + section.key();
     }
 
     private static void read(@Nullable JsonArray from, Set<ResourceLocation> to) {
@@ -64,13 +76,21 @@ public final class ScreenMemory {
         return fresh.contains(boss);
     }
 
-    public void select(ResourceLocation boss) {
-        changed |= fresh.remove(boss) | !boss.equals(selected);
-        selected = boss;
+    public void select(Section section, ResourceLocation entry) {
+        changed |= fresh.remove(entry) | !entry.equals(selected.put(section, entry));
     }
 
-    public Optional<ResourceLocation> selected() {
-        return Optional.ofNullable(selected);
+    public Optional<ResourceLocation> selected(Section section) {
+        return Optional.ofNullable(selected.get(section));
+    }
+
+    public void open(Section section) {
+        changed |= this.section != section;
+        this.section = section;
+    }
+
+    public Section section() {
+        return section;
     }
 
     /** Writes the file if something has changed. */
@@ -78,7 +98,8 @@ public final class ScreenMemory {
         if (!changed) return;
         changed = false;
         JsonObject json = new JsonObject();
-        if (selected != null) json.addProperty("selected", selected.toString());
+        json.addProperty("section", section.key());
+        selected.forEach((one, id) -> json.addProperty(key(one), id.toString()));
         json.add("known", list(known));
         json.add("new", list(fresh));
         try {

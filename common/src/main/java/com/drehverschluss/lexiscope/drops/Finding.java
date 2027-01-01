@@ -25,7 +25,7 @@ public record Finding(Optional<ResourceLocation> mob, Kind kind, String what, St
         MISSING_ITEM,
         /** The boss has no table of its own. */
         NO_OWN_TABLE,
-        /** A file in {@code drop_rows} or {@code drop_sources} can't be used. */
+        /** A file in {@code drop_rows}, {@code drop_sources}, {@code drop_rules}, {@code groups} or {@code steps} can't be used, or a part of it. */
         BROKEN_FILE,
         /** More rows than the page shows. */
         TOO_MANY_ROWS,

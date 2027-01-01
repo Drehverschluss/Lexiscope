@@ -3,6 +3,8 @@ package com.drehverschluss.lexiscope.drops;
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
+import com.drehverschluss.lexiscope.codex.MobTags;
+import com.drehverschluss.lexiscope.codex.Variants;
 import com.drehverschluss.lexiscope.data.DropFiles;
 import com.drehverschluss.lexiscope.data.EntryFiles;
 import com.drehverschluss.lexiscope.data.MobEntry.ExtraDrop;
@@ -12,6 +14,7 @@ import com.drehverschluss.lexiscope.drops.LootMath.Chance;
 import com.drehverschluss.lexiscope.drops.LootMath.Kind;
 import com.drehverschluss.lexiscope.drops.LootMath.Result;
 import com.drehverschluss.lexiscope.drops.LootMath.Target;
+import com.drehverschluss.lexiscope.places.Here;
 import com.drehverschluss.lexiscope.platform.Services;
 import com.google.gson.JsonElement;
 import java.util.ArrayDeque;
@@ -26,15 +29,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import javax.annotation.Nullable;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.ExtraCodecs.TagOrElementLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
@@ -58,7 +62,8 @@ public final class DropBook {
     private final Map<ResourceLocation, Set<EntityType<?>>> owners = new HashMap<>();
     private final Map<Item, Set<EntityType<?>>> extras = new HashMap<>();
     private final Queue<CodexMob> waiting;
-    private final Map<EntityType<?>, Drops> known = new HashMap<>();
+    /** Without a place. */
+    private final Map<ResourceLocation, Drops> known = new HashMap<>();
     private boolean isRead;
     private long spent;
 
@@ -102,7 +107,7 @@ public final class DropBook {
             return true;
         }
         CodexMob mob = waiting.poll();
-        if (mob != null) known.computeIfAbsent(mob.type(), type -> calculate(mob));
+        if (mob != null) of(mob);
         return mob != null;
     }
 
@@ -115,9 +120,17 @@ public final class DropBook {
         work(Long.MAX_VALUE);
     }
 
-    /** Empty until all tables are read. */
+    /** Without a place, so whatever depends on it has no number. Empty until all tables are read. */
     public Optional<Drops> of(CodexMob mob) {
-        return isRead ? Optional.of(known.computeIfAbsent(mob.type(), type -> calculate(mob))) : Optional.empty();
+        return of(mob, null);
+    }
+
+    /** @param here where the player is who asks. Does not matter for bosses */
+    public Optional<Drops> of(CodexMob mob, @Nullable Here here) {
+        if (!isRead) return Optional.empty();
+        Drops drops = known.get(mob.id());
+        if (drops == null) known.put(mob.id(), drops = calculate(mob, null));
+        return Optional.of(here == null || mob.isBoss() || !drops.asksPlace() ? drops : calculate(mob, here));
     }
 
     // ------------------------------------------------------------ one mob
@@ -128,29 +141,30 @@ public final class DropBook {
     private List<Map.Entry<DropFiles.Named<DropFiles.Source>, ResourceLocation>> sources(CodexMob mob) {
         List<Map.Entry<DropFiles.Named<DropFiles.Source>, ResourceLocation>> all = new ArrayList<>();
         for (DropFiles.Named<DropFiles.Source> source : files.sources()) {
-            if (source.content().entities().stream().noneMatch(one -> fits(mob, one))) continue;
+            if (source.content().entities().stream().noneMatch(one -> MobTags.fits(mob.type(), one))) continue;
             all.add(Map.entry(source, mob.miniboss() ? source.content().minibossTable().orElse(source.content().table()) : source.content().table()));
         }
         return all;
     }
 
-    private static boolean fits(CodexMob mob, TagOrElementLocation one) {
-        return one.tag() ? mob.type().builtInRegistryHolder().tags().anyMatch(tag -> tag.location().equals(one.id())) : mob.id().equals(one.id());
-    }
-
-    private Drops calculate(CodexMob mob) {
-        ServerLevel level = server.overworld();
-        Mob body = Codex.create(mob.type(), level);
-        if (body == null) return new Drops(List.of(), List.of(), List.of(), Set.of());
+    /** The mob in memory, in all its sizes and colors, at the place of whoever asks. */
+    private <T> T with(CodexMob mob, @Nullable Here here, T otherwise, BiFunction<List<Variants>, ServerLevel, T> use) {
+        ServerLevel level = here == null ? server.overworld() : here.level();
+        List<Variants> bodies = Variants.of(mob.type(), level);
+        if (bodies.isEmpty()) return otherwise;
         try {
-            body.moveTo(level.getSharedSpawnPos(), 0, 0);
-            return calculate(mob, body.getLootTable().location(), context(level, body));
+            bodies.forEach(body -> body.mob().moveTo(here == null ? level.getSharedSpawnPos() : here.place(), 0, 0));
+            return use.apply(bodies, level);
         } catch (RuntimeException | LinkageError e) {
             Constants.LOG.warn("Lexiscope: no drops for {}, something throws an error", mob.id(), e);
-            return new Drops(List.of(), List.of(), List.of(), Set.of());
+            return otherwise;
         } finally {
-            Codex.discard(body);
+            bodies.forEach(body -> Codex.discard(body.mob()));
         }
+    }
+
+    private Drops calculate(CodexMob mob, @Nullable Here here) {
+        return with(mob, here, Drops.NOTHING, (bodies, level) -> new Calculation(mob, here, bodies, level).run());
     }
 
     /** As if a player had just killed it with an empty hand. */
@@ -161,91 +175,205 @@ public final class DropBook {
                 .withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player).withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player).create(LootContextParamSets.ENTITY)).create(Optional.empty());
     }
 
-    private Drops calculate(CodexMob mob, ResourceLocation own, LootContext context) {
-        List<Part> parts = new ArrayList<>();
-        List<ExtraDrop> extra = new ArrayList<>();
-        List<String> extraFrom = new ArrayList<>();
-        parts.add(new Part(new Drops.Use(Optional.of(own), Optional.of(1.0), LootOrigin.OWN, ""), null));
-        String file = mob.files().map(merged -> String.join(", ", merged.files().stream().map(ResourceLocation::toString).toList())).orElse("");
-        mob.files().flatMap(merged -> merged.entry().lootTables()).orElse(List.of()).forEach(table -> parts.add(new Part(new Drops.Use(Optional.of(table), Optional.of(1.0), LootOrigin.FILE, file), null)));
-        sources(mob).forEach(source -> parts.add(new Part(new Drops.Use(Optional.of(source.getValue()), Optional.of(1.0), LootOrigin.SOURCE, source.getKey().file().toString()), null)));
-        mob.files().flatMap(merged -> merged.entry().extraDrops()).orElse(List.of()).forEach(drop -> {
-            extra.add(drop);
-            extraFrom.add(file);
-        });
-        LootMath ownMath = new LootMath(tables, context, own, rowTables);
-        for (DropSource source : DropSources.all()) DropSources.ask(source, one -> {
-            one.collect(server, mob, new DropSource.Out() {
-                @Override
-                public void table(ResourceLocation table, @Nullable JsonElement conditions, LootOrigin origin, String from) {
-                    Chance chance = ownMath.all(conditions);
-                    if (!chance.isNever()) parts.add(new Part(new Drops.Use(Optional.of(table), chance.exact() ? Optional.of(chance.p()) : Optional.empty(), origin, from), conditions));
-                }
+    /** All the work for one mob at one place. */
+    private final class Calculation {
+        private final CodexMob mob;
+        @Nullable
+        private final Here here;
+        private final List<Variants> bodies;
+        private final ServerLevel level;
+        private final List<Drops.Use> uses = new ArrayList<>();
+        private final Map<Target, Integer> first = new HashMap<>();
+        private final Map<Target, String> notes = new HashMap<>();
+        private final List<Part> parts = new ArrayList<>();
+        private boolean asksPlace;
 
-                @Override
-                public void item(ExtraDrop drop, String from) {
-                    extra.add(drop);
-                    extraFrom.add(from);
-                }
+        Calculation(CodexMob mob, @Nullable Here here, List<Variants> bodies, ServerLevel level) {
+            this.mob = mob;
+            this.here = here;
+            this.bodies = bodies;
+            this.level = level;
+        }
+
+        private LootMath math(ResourceLocation table, LootContext context) {
+            return new LootMath(tables, context, table, rowTables, here);
+        }
+
+        private int use(Drops.Use use) {
+            int known = uses.indexOf(use);
+            if (known >= 0) return known;
+            uses.add(use);
+            return uses.size() - 1;
+        }
+
+        Drops run() {
+            // Whatever a special entry stands for drops its own things, nobody can name them here.
+            List<Result> results = mob.special().isPresent() ? List.of() : bodies.stream().map(this::roll).toList();
+            Set<ResourceLocation> reached = reached(parts.stream().map(part -> part.use.table().orElseThrow()).toList());
+            List<Drops.Line> lines = lines(results, reached);
+            List<Drops.Row> rows = new ArrayList<>(tableRows(results, reached));
+
+            LootContext context = context(level, bodies.getFirst().mob());
+            LootMath places = math(mob.type().getDefaultLootTable().location(), context);
+            RuleRows rules = new RuleRows(places, here, table -> {
+                LootMath math = math(table, context);
+                RuleRows.Rolled rolled = rolled(math.roll());
+                asksPlace |= math.asksPlace();
+                return rolled;
             });
-            return true;
-        }, false);
-
-        // Every table is a roll of its own, the same item in two of them adds up.
-        Result all = new Result();
-        Map<Target, Integer> first = new HashMap<>();
-        List<Drops.Use> uses = new ArrayList<>();
-        for (Part part : parts) {
-            Result one = new LootMath(tables, context, part.use.table().orElseThrow(), rowTables).roll().after(ownMath.all(part.conditions));
-            one.amounts.keySet().forEach(target -> first.putIfAbsent(target, uses.size()));
-            one.sometimes.forEach(target -> first.putIfAbsent(target, uses.size()));
-            all.add(one);
-            uses.add(part.use);
-        }
-        Map<Target, String> notes = new HashMap<>();
-        for (int i = 0; i < extra.size(); i++) {
-            ExtraDrop drop = extra.get(i);
-            Optional<Item> item = BuiltInRegistries.ITEM.getOptional(drop.item());
-            if (item.isEmpty()) continue;
-            Target target = new Target(null, Kind.of(new ItemStack(item.get())));
-            double[] amount = Chances.between((int) Math.round(drop.count().min()), (int) Math.round(drop.count().max()));
-            all.add(target, new Amount(Chances.either(drop.chance(), amount, Chances.NOTHING), true));
-            first.putIfAbsent(target, uses.size());
-            drop.note().ifPresent(note -> notes.put(target, note));
-            uses.add(new Drops.Use(Optional.empty(), Optional.of((double) drop.chance()), LootOrigin.EXTRA, extraFrom.get(i)));
+            for (RuleRows.Made made : rules.of(mob, uses.size())) {
+                uses.add(new Drops.Use(Optional.empty(), made.row().chance(), LootOrigin.RULE, made.file().toString()));
+                rows.add(made.row());
+            }
+            asksPlace |= rules.asksPlace();
+            rows.sort(Comparator.comparingInt(row -> row.look().order()));
+            return new Drops(List.copyOf(lines), List.copyOf(rows), List.copyOf(uses), reached, asksPlace);
         }
 
-        Set<ResourceLocation> reached = reached(parts.stream().map(part -> part.use.table().orElseThrow()).toList());
-        Set<ResourceLocation> exclusive = exclusive(mob, reached, parts);
-        Predicate<Item> elsewhere = item -> !exclusive.containsAll(tables.with(item)) || !Set.of(mob.type()).containsAll(extras.getOrDefault(item, Set.of()));
-        List<Drops.Line> lines = new ArrayList<>();
-        LinkedHashSet<Target> targets = new LinkedHashSet<>(all.amounts.keySet());
-        targets.addAll(all.sometimes);
-        for (Target target : targets) {
-            if (target.row() != null || target.kind() == null) continue;
-            Optional<Amount> amount = Optional.ofNullable(all.amounts.get(target)).filter(one -> Chances.atLeastOne(one.chances()) > 0);
-            if (amount.isEmpty() && !all.sometimes.contains(target)) continue;
-            Item item = target.kind().item();
-            boolean only = !elsewhere.test(item) && !recipes.canBeMade(item, elsewhere);
-            lines.add(new Drops.Line(target.kind().stack(), chance(amount), amount.map(one -> Chances.amount(one.chances())).orElse(Range.of(1)), amount.map(one -> Chances.average(one.chances())).orElse(0.0), only, only ? recipes.of(item) : Recipes.Uses.NONE,
-                    notes.getOrDefault(target, ""), first.getOrDefault(target, 0)));
-        }
-        lines.sort(Comparator.comparing((Drops.Line line) -> !line.only()).thenComparing(line -> -line.chance().orElse(-1.0)).thenComparing(line -> BuiltInRegistries.ITEM.getKey(line.item().getItem())));
-
-        List<Drops.Row> rows = new ArrayList<>();
-        for (DropFiles.Named<DropFiles.Row> row : files.rows()) {
-            ResourceLocation table = row.content().table();
-            Amount total = all.amounts.get(new Target(table, null));
-            // A row whose table is missing is only there for whoever looks at the loot tables.
-            if (total == null ? !reached.contains(table) || tables.exists(table) : Chances.atLeastOne(total.chances()) <= 0) continue;
+        private RuleRows.Rolled rolled(Result result) {
             List<Drops.Item> items = new ArrayList<>();
-            all.amounts.forEach((target, amount) -> {
-                if (table.equals(target.row()) && target.kind() != null && Chances.atLeastOne(amount.chances()) > 0) items.add(new Drops.Item(target.kind().stack(), chance(Optional.of(amount))));
+            result.amounts.forEach((target, amount) -> {
+                if (target.kind() != null && Chances.atLeastOne(amount.chances()) > 0) items.add(new Drops.Item(target.kind().stack(), chance(Optional.of(amount))));
             });
-            rows.add(new Drops.Row(row.content(), row.file(), total == null ? Optional.empty() : chance(Optional.of(total)), total == null ? Range.of(0) : Chances.amount(total.chances()), List.copyOf(items),
-                    total == null ? place(table, parts) : first.getOrDefault(new Target(table, null), 0)));
+            Optional<Amount> all = result.amounts.entrySet().stream().filter(one -> one.getKey().kind() == null).map(Map.Entry::getValue).reduce(Amount::and);
+            return new RuleRows.Rolled(chance(all), all.map(one -> Chances.amount(one.chances())).orElse(Range.of(1)), items);
         }
-        return new Drops(List.copyOf(lines), List.copyOf(rows), List.copyOf(uses), reached);
+
+        /** Every table is a roll of its own, the same item in two of them adds up. */
+        private Result roll(Variants body) {
+            LootContext context = context(level, body.mob());
+            ResourceLocation own = body.mob().getLootTable().location();
+            List<Part> these = new ArrayList<>();
+            List<ExtraDrop> extra = new ArrayList<>();
+            List<String> extraFrom = new ArrayList<>();
+            these.add(new Part(new Drops.Use(Optional.of(own), Optional.of(1.0), LootOrigin.OWN, ""), null));
+            String file = mob.files().map(merged -> String.join(", ", merged.files().stream().map(ResourceLocation::toString).toList())).orElse("");
+            mob.files().flatMap(merged -> merged.entry().lootTables()).orElse(List.of()).forEach(table -> these.add(new Part(new Drops.Use(Optional.of(table), Optional.of(1.0), LootOrigin.FILE, file), null)));
+            sources(mob).forEach(source -> these.add(new Part(new Drops.Use(Optional.of(source.getValue()), Optional.of(1.0), LootOrigin.SOURCE, source.getKey().file().toString()), null)));
+            mob.files().flatMap(merged -> merged.entry().extraDrops()).orElse(List.of()).forEach(drop -> {
+                extra.add(drop);
+                extraFrom.add(file);
+            });
+            LootMath ownMath = math(own, context);
+            for (DropSource source : DropSources.all()) DropSources.ask(source, one -> {
+                one.collect(server, mob, new DropSource.Out() {
+                    @Override
+                    public void table(ResourceLocation table, @Nullable JsonElement conditions, LootOrigin origin, String from) {
+                        Chance chance = ownMath.all(conditions);
+                        // Most modifiers are for other mobs. Only what depends on the kill or the place is worth a word.
+                        if (chance.isNever() && (chance.why() == null || chance.why().kind() == Why.Kind.CONDITIONS)) return;
+                        these.add(new Part(new Drops.Use(Optional.of(table), chance.exact() ? Optional.of(chance.p()) : Optional.empty(), origin, from), conditions));
+                    }
+
+                    @Override
+                    public void item(ExtraDrop drop, String from) {
+                        extra.add(drop);
+                        extraFrom.add(from);
+                    }
+                });
+                return true;
+            }, false);
+
+            Result all = new Result();
+            for (Part part : these) {
+                LootMath math = math(part.use.table().orElseThrow(), context);
+                Result one = math.roll().after(ownMath.all(part.conditions));
+                int use = use(part.use);
+                one.amounts.keySet().forEach(target -> first.putIfAbsent(target, use));
+                one.sometimes.keySet().forEach(target -> first.putIfAbsent(target, use));
+                all.add(one);
+                asksPlace |= math.asksPlace();
+            }
+            asksPlace |= ownMath.asksPlace();
+            these.stream().filter(part -> !parts.contains(part)).forEach(parts::add);
+            for (int i = 0; i < extra.size(); i++) {
+                ExtraDrop drop = extra.get(i);
+                Optional<Item> item = BuiltInRegistries.ITEM.getOptional(drop.item());
+                if (item.isEmpty()) continue;
+                Target target = new Target(null, Kind.of(new ItemStack(item.get())));
+                double[] amount = Chances.between((int) Math.round(drop.count().min()), (int) Math.round(drop.count().max()));
+                all.add(target, new Amount(Chances.either(drop.chance(), amount, Chances.NOTHING), true));
+                first.putIfAbsent(target, use(new Drops.Use(Optional.empty(), Optional.of((double) drop.chance()), LootOrigin.EXTRA, extraFrom.get(i))));
+                drop.note().ifPresent(note -> notes.put(target, note));
+            }
+            return all;
+        }
+
+        /** What all sizes and colors say together about one thing. */
+        private record Together(Optional<Amount> amount, Optional<Why> why, List<String> variants) {}
+
+        private Together together(List<Result> results, Target target) {
+            List<Amount> amounts = new ArrayList<>();
+            List<String> who = new ArrayList<>();
+            Optional<Why> why = Optional.empty();
+            for (int i = 0; i < results.size(); i++) {
+                Amount amount = results.get(i).amounts.get(target);
+                if (amount != null && Chances.atLeastOne(amount.chances()) > 0) {
+                    amounts.add(amount);
+                    who.add(bodies.get(i).label());
+                } else if (why.isEmpty()) why = Optional.ofNullable(results.get(i).sometimes.get(target));
+            }
+            if (amounts.isEmpty()) return new Together(Optional.empty(), why, List.of());
+            Amount one = amounts.stream().reduce(DropBook::both).orElseThrow();
+            return new Together(Optional.of(one), Optional.empty(), who.size() == results.size() ? List.of() : List.copyOf(who));
+        }
+
+        private List<Drops.Line> lines(List<Result> results, Set<ResourceLocation> reached) {
+            Set<ResourceLocation> exclusive = exclusive(mob, reached, parts);
+            Predicate<Item> elsewhere = item -> !exclusive.containsAll(tables.with(item)) || !Set.of(mob.type()).containsAll(extras.getOrDefault(item, Set.of()));
+            List<Drops.Line> lines = new ArrayList<>();
+            for (Target target : targets(results)) {
+                if (target.row() != null || target.kind() == null) continue;
+                Together all = together(results, target);
+                if (all.amount.isEmpty() && all.why.isEmpty()) continue;
+                Item item = target.kind().item();
+                boolean only = !elsewhere.test(item) && !recipes.canBeMade(item, elsewhere);
+                // For a normal mob everything can be worth a look, a boss only shows what is special about it.
+                lines.add(new Drops.Line(target.kind().stack(), chance(all.amount), all.amount.map(one -> Chances.amount(one.chances())).orElse(Range.of(1)), all.amount.map(one -> Chances.average(one.chances())).orElse(0.0), only,
+                        only || !mob.isBoss() ? recipes.of(item) : Recipes.Uses.NONE, notes.getOrDefault(target, ""), first.getOrDefault(target, 0), all.why, all.variants));
+            }
+            List<String> labels = bodies.stream().map(Variants::label).toList();
+            lines.sort(Comparator.comparing((Drops.Line line) -> mob.isBoss() && !line.only()).thenComparing(line -> line.why().isPresent()).thenComparing(line -> -line.chance().orElse(-1.0))
+                    .thenComparing(line -> labels.indexOf(line.variants().isEmpty() ? "" : line.variants().getFirst())).thenComparing(line -> BuiltInRegistries.ITEM.getKey(line.item().getItem())));
+            return lines;
+        }
+
+        private static Set<Target> targets(List<Result> results) {
+            Set<Target> targets = new LinkedHashSet<>();
+            results.forEach(result -> targets.addAll(result.amounts.keySet()));
+            results.forEach(result -> targets.addAll(result.sometimes.keySet()));
+            return targets;
+        }
+
+        private List<Drops.Row> tableRows(List<Result> results, Set<ResourceLocation> reached) {
+            List<Drops.Row> rows = new ArrayList<>();
+            for (DropFiles.Named<DropFiles.Row> row : files.rows()) {
+                ResourceLocation table = row.content().table();
+                Target whole = new Target(table, null);
+                Together total = together(results, whole);
+                // If it is only for other mobs, nobody misses it here.
+                Optional<Why> why = total.why.filter(one -> one.kind() != Why.Kind.CONDITIONS);
+                // A row whose table is missing is only there for whoever looks at the loot tables.
+                boolean isMissing = total.amount.isEmpty() && total.why.isEmpty() && reached.contains(table) && !tables.exists(table);
+                if (total.amount.isEmpty() && why.isEmpty() && !isMissing) continue;
+                List<Drops.Item> items = new ArrayList<>();
+                for (Target target : targets(results)) {
+                    if (!table.equals(target.row()) || target.kind() == null) continue;
+                    Together one = together(results, target);
+                    if (one.amount.isPresent() || why.isPresent()) items.add(new Drops.Item(target.kind().stack(), chance(one.amount)));
+                }
+                rows.add(new Drops.Row(row.content().look(), row.file(), Optional.of(table), chance(total.amount), total.amount.map(one -> Chances.amount(one.chances())).orElse(Range.of(why.isPresent() ? 1 : 0)), List.copyOf(items),
+                        isMissing ? place(table, parts) : first.getOrDefault(whole, 0), why));
+            }
+            return rows;
+        }
+    }
+
+    /** Two sizes of the same mob. Only if both are the same there is a number. */
+    private static Amount both(Amount a, Amount b) {
+        boolean isSame = a.chances().length == b.chances().length;
+        for (int i = 0; isSame && i < a.chances().length; i++) isSame = Math.abs(a.chances()[i] - b.chances()[i]) < 1e-9;
+        return isSame ? new Amount(a.chances(), a.exact() && b.exact()) : new Amount(Chances.either(0.5, a.chances(), b.chances()), false);
     }
 
     /** The first of the tables that leads to this one. */
@@ -298,16 +426,17 @@ public final class DropBook {
     }
 
     /** Every entry of a table on its own, as if a usual mob of this kind had died. Nothing if there is no such table. */
-    public List<TableEntry> entries(ResourceLocation table, CodexMob mob) {
-        ServerLevel level = server.overworld();
-        Mob body = Codex.create(mob.type(), level);
-        if (body == null) return List.of();
-        try {
-            body.moveTo(level.getSharedSpawnPos(), 0, 0);
-            return new LootMath(tables, context(level, body), table, rowTables).entries().stream().map(DropBook::entry).toList();
-        } finally {
-            Codex.discard(body);
-        }
+    public List<TableEntry> entries(ResourceLocation table, CodexMob mob, @Nullable Here here) {
+        return with(mob, here, List.of(), (bodies, level) -> {
+            List<LootMath.Drawn> all = new ArrayList<>();
+            for (Variants body : bodies) for (LootMath.Drawn one : new LootMath(tables, context(level, body.mob()), table, rowTables, here).entries()) {
+                // An entry that only comes from larger ones is no mystery.
+                int known = IntStream.range(0, all.size()).filter(i -> all.get(i).entry() == one.entry() && ItemStack.isSameItemSameComponents(all.get(i).item(), one.item())).findFirst().orElse(-1);
+                if (known < 0) all.add(one);
+                else if (all.get(known).chance().isEmpty()) all.set(known, one);
+            }
+            return all.stream().map(DropBook::entry).toList();
+        });
     }
 
     private static TableEntry entry(LootMath.Drawn drawn) {

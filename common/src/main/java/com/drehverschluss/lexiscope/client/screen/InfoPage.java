@@ -1,9 +1,11 @@
 package com.drehverschluss.lexiscope.client.screen;
 
+import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
 import com.drehverschluss.lexiscope.client.ui.Canvas;
+import com.drehverschluss.lexiscope.codex.Steps;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.network.CodexList.Line;
@@ -28,6 +30,7 @@ final class InfoPage {
     private final Difficulty difficulty;
     /** Where the values of the first column begin. */
     private int valueX;
+    private Line entry;
 
     InfoPage(Canvas canvas, Canvas.Rect body, Minecraft minecraft) {
         this.canvas = canvas;
@@ -40,12 +43,13 @@ final class InfoPage {
      * @param isLate nothing has come from the server for a while, so say that it is missing
      * @return the place below the last line
      */
-    int draw(Line boss, Optional<MobDetails> details, int y, boolean isLate) {
+    int draw(Line entry, Optional<MobDetails> details, int y, boolean isLate) {
+        this.entry = entry;
         if (details.isPresent()) {
-            y = strength(details.get().strength(), y) + canvas.size(12);
+            y = (details.get().open() < Steps.STRENGTH ? hidden(y) : strength(details.get().strength(), y)) + canvas.size(12);
             y = location(details.get().places(), y) + canvas.size(12);
         } else if (isLate) y = canvas.paragraph(ScreenTexts.text("waiting"), body.x(), y, body.width(), canvas.text, StyleColor.PAGE_NOTE) + canvas.size(12);
-        Optional<String> fight = ScreenTexts.fight(boss.type());
+        Optional<String> fight = entry.special().isPresent() ? Optional.empty() : ScreenTexts.fight(entry.type());
         if (fight.isEmpty() || details.isEmpty() && !isLate) return y - canvas.size(12);
         return canvas.paragraph(fight.get(), body.x(), head("fight", y), body.width(), canvas.text, StyleColor.PAGE_BODY);
     }
@@ -70,9 +74,21 @@ final class InfoPage {
 
     // ------------------------------------------------------------ strength
 
+    /** Until the player has killed enough of them. */
+    private int hidden(int y) {
+        y = head("strength", y);
+        int kills = ClientCodex.kills(entry.key()), need = Steps.kills(entry.steps(), Steps.STRENGTH);
+        String count = kills + "/" + need, after = ScreenTexts.text(need == 1 ? "after_kill" : "after_kills", need);
+        canvas.text("???", body.x(), y, canvas.text, StyleColor.PAGE_FAINT);
+        canvas.textRight(count, body.right() - canvas.size(4), y, canvas.text, StyleColor.PAGE_FAINT);
+        canvas.textRight(after, body.right() - canvas.size(4) - canvas.width(count, canvas.text) - canvas.size(12), y, canvas.text, StyleColor.PAGE_FAINT);
+        return y + canvas.lineHeight(canvas.text);
+    }
+
     private int strength(Optional<Strength> known, int y) {
         y = head("strength", y);
-        if (known.isEmpty()) return note(ScreenTexts.text("no_values"), List.of(), y);
+        if (entry.special().isPresent()) return note(ScreenTexts.text("strength.special"), List.of(), y);
+        if (known.isEmpty()) return note(ScreenTexts.text(entry, "no_values"), List.of(), y);
         Strength strength = known.get();
         List<Value> values = new ArrayList<>();
         strength.level().ifPresent(level -> values.add(new Value(ScreenTexts.text("level"), ScreenTexts.range(level, locale), List.of())));
@@ -89,7 +105,7 @@ final class InfoPage {
             var more = strength.perPlayer().get();
             y = note(ScreenTexts.text("per_player", ScreenTexts.number(more.health(), locale), ScreenTexts.number(more.attack() * 100, locale), more.mostPlayers()), List.of(), y);
         }
-        return strength.adjusted() ? note(ScreenTexts.text("adjusted"), List.of(Component.translatable("lexiscope.screen.adjusted.hover")), y) : y;
+        return strength.adjusted() ? note(ScreenTexts.text("adjusted"), List.of(Component.translatable(entry.boss() ? "lexiscope.screen.adjusted.hover" : "lexiscope.screen.adjusted.hover.mob")), y) : y;
     }
 
     /** The number is what a player really loses, so it follows the difficulty. */
@@ -134,6 +150,10 @@ final class InfoPage {
 
     private int location(MobDetails.Places places, int y) {
         y = head("location", y);
+        if (entry.special().isPresent()) {
+            String about = ScreenTexts.words(entry.special().get().about());
+            return canvas.paragraph(about.isEmpty() ? ScreenTexts.text("place.unknown") : about, body.x(), y, body.width(), canvas.text, about.isEmpty() ? StyleColor.PAGE_NOTE : StyleColor.PAGE_BODY);
+        }
         for (ScreenTexts.PlaceLine line : ScreenTexts.places(places)) {
             int end = canvas.paragraph(line.text(), body.x(), y, body.width(), canvas.text, line.main() ? StyleColor.PAGE_TEXT : StyleColor.PAGE_NOTE) + canvas.size(3);
             hover(new Canvas.Rect(body.x(), y, body.width(), end - y), line.hover().stream().<Component>map(Component::literal).toList());

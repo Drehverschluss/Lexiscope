@@ -1,11 +1,9 @@
 package com.drehverschluss.lexiscope.test;
 
-import static com.drehverschluss.lexiscope.test.Check.equal;
-import static com.drehverschluss.lexiscope.test.Check.that;
-
 import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
+import com.drehverschluss.lexiscope.codex.EntryKey;
 import com.drehverschluss.lexiscope.codex.FoundBy;
 import com.drehverschluss.lexiscope.codex.MobKind;
 import com.drehverschluss.lexiscope.data.AttackKind;
@@ -54,6 +52,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.network.connection.ConnectionType;
+import static com.drehverschluss.lexiscope.test.Check.equal;
+import static com.drehverschluss.lexiscope.test.Check.that;
 
 /** All fixed tests, without a window. */
 @GameTestHolder(TestMod.ID)
@@ -101,6 +101,7 @@ public final class TestList {
         LearnTests.register();
         ScreenTests.register();
         DropTests.register();
+        MobTests.register();
         return TESTS;
     }
 
@@ -357,10 +358,10 @@ public final class TestList {
         CodexList list = server(helper).list();
         KillCounts kills = new KillCounts(Map.of(1, 2, 3, 0));
         equal(overTheWire(helper, KillCounts.STREAM_CODEC, kills, 10), kills, "kills");
-        equal(overTheWire(helper, CodexList.STREAM_CODEC, list, 6 * list.lines().size() + 200), list, "list");
-        for (CodexMob mob : codex(helper).mobs()) {
-            MobRequest request = MobRequest.of(mob.type());
-            equal(overTheWire(helper, MobRequest.STREAM_CODEC, request, 5), request, "request");
+        equal(overTheWire(helper, CodexList.STREAM_CODEC, list, 6 * list.lines().size() + 500), list, "list");
+        for (CodexMob mob : codex(helper).entries()) {
+            MobRequest request = new MobRequest(mob.key(), true);
+            equal(overTheWire(helper, MobRequest.STREAM_CODEC, request, 6), request, "request");
             MobDetails details = server(helper).answer(FakePlayerFactory.getMinecraft(helper.getLevel()), request).orElseThrow();
             equal(overTheWire(helper, MobDetails.STREAM_CODEC, details, 1000), details, "details of " + mob.id());
         }
@@ -368,7 +369,7 @@ public final class TestList {
 
     private static void refuses(GameTestHelper helper) {
         ServerPlayer player = FakePlayerFactory.getMinecraft(helper.getLevel());
-        for (int wrong : new int[] {-1, Integer.MIN_VALUE, Integer.MAX_VALUE, 1_000_000}) that(server(helper).answer(player, new MobRequest(wrong)).isEmpty(), "unknown number " + wrong);
+        for (int wrong : new int[] {-1, Integer.MIN_VALUE, Integer.MAX_VALUE, 1_000_000}) that(server(helper).answer(player, new MobRequest(wrong, false)).isEmpty(), "unknown number " + wrong);
         for (String one : List.of("minecraft:player", "minecraft:armor_stand", "minecraft:arrow", "minecraft:giant", "broken", "five_b"))
             that(server(helper).answer(player, MobRequest.of(BuiltInRegistries.ENTITY_TYPE.get(id(one)))).isEmpty(), "not in the list: " + one);
         that(server(helper).answer(player, MobRequest.of(EntityType.COW)).isPresent(), "a cow is fine");
@@ -394,25 +395,27 @@ public final class TestList {
         try {
             ClientCodex.joined(null);
             equal(ClientCodex.state(), ClientCodex.State.NOT_ON_SERVER, "server without Lexiscope");
-            ClientCodex.ask(EntityType.COW);
+            ClientCodex.ask(EntryKey.of(EntityType.COW), false);
             ClientCodex.joined(sent::add);
             equal(ClientCodex.state(), ClientCodex.State.WAITING, "before the list");
             ClientCodex.receive(server(helper).list());
             equal(ClientCodex.state(), ClientCodex.State.READY, "with the list");
-            ClientCodex.ask(EntityType.COW);
-            ClientCodex.ask(EntityType.COW);
+            ClientCodex.ask(EntryKey.of(EntityType.COW), false);
+            ClientCodex.ask(EntryKey.of(EntityType.COW), false);
             equal(sent, List.of(MobRequest.of(EntityType.COW)), "asks once, and never a server without Lexiscope");
             ClientCodex.receive(new KillCounts(Map.of(BuiltInRegistries.ENTITY_TYPE.getId(EntityType.COW), 7, 1_000_000, 3)));
-            equal(ClientCodex.kills(EntityType.COW), 7, "kills");
+            equal(ClientCodex.kills(EntryKey.of(EntityType.COW)), 7, "kills");
+            ClientCodex.receive(new KillCounts(Map.of(EntryKey.group(0), 4)));
+            equal(ClientCodex.kills(EntryKey.group(0)), 4, "kills of a special entry");
             ClientCodex.receive(server(helper).answer(FakePlayerFactory.getMinecraft(helper.getLevel()), MobRequest.of(EntityType.COW)).orElseThrow());
-            equal(ClientCodex.details(EntityType.COW).orElseThrow().strength().orElseThrow().health(), Range.of(10), "details");
+            equal(ClientCodex.details(EntryKey.of(EntityType.COW)).orElseThrow().strength().orElseThrow().health(), Range.of(10), "details");
             ClientCodex.receive(server(helper).list());
-            that(ClientCodex.details(EntityType.COW).isEmpty(), "a new list throws the old details away");
+            that(ClientCodex.details(EntryKey.of(EntityType.COW)).isEmpty(), "a new list throws the old details away");
         } finally {
             ClientCodex.left();
         }
         equal(ClientCodex.state(), ClientCodex.State.OFFLINE, "after leaving");
         that(ClientCodex.lines().isEmpty(), "empty after leaving");
-        equal(ClientCodex.kills(EntityType.COW), 0, "no kills after leaving");
+        equal(ClientCodex.kills(EntryKey.of(EntityType.COW)), 0, "no kills after leaving");
     }
 }

@@ -9,16 +9,16 @@ import com.drehverschluss.lexiscope.network.TableRequest;
 import com.drehverschluss.lexiscope.network.TableView;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import net.minecraft.Util;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.world.entity.EntityType;
 
 /** What the server has said about drops. Everything is asked for when it is looked at, and kept until the files of the server change. Only used on the client thread, without client classes. */
 public final class ClientDrops {
@@ -27,6 +27,11 @@ public final class ClientDrops {
 
     /** What a packet answers. */
     private record Question(int mob, int what, int index, String table) {}
+
+    /** Answers that were true once, for another place or with fewer kills. They stay until the new one is there. */
+    private static final Set<Question> OLD = new HashSet<>();
+    /** The place of a question in {@link Question#index} for drops with everything a player has not unlocked. */
+    private static final int ALL = 1;
 
     private static final Map<Question, Object> KNOWN = new HashMap<>();
     /** Packets that came in parts and are not complete yet. */
@@ -39,52 +44,64 @@ public final class ClientDrops {
         KNOWN.clear();
         PARTS.clear();
         ASKED.clear();
+        OLD.clear();
+    }
+
+    /** The drops of this mob can be others now. */
+    public static void old(int mob) {
+        KNOWN.keySet().stream().filter(question -> question.mob == mob && question.what == What.DROPS.ordinal()).forEach(OLD::add);
     }
 
     // ------------------------------------------------------------ asking
 
-    /** Empty until the answer is there. Asking again costs nothing. */
-    public static Optional<MobDrops> drops(EntityType<?> mob) {
-        return ask(question(mob, What.DROPS, 0), DropsRequest.of(mob, What.DROPS, 0));
+    /**
+     * Empty until the answer is there. Asking again costs nothing.
+     *
+     * @param all also what the player has not unlocked, for operators
+     */
+    public static Optional<MobDrops> drops(int mob, boolean all) {
+        return ask(question(mob, What.DROPS, all ? ALL : 0), new DropsRequest(mob, What.DROPS.ordinal(), 0, all));
     }
 
     /** The items of a row, or what is made of a line. */
-    public static Optional<DropItems> items(EntityType<?> mob, What what, int index) {
-        return ask(question(mob, what, index), DropsRequest.of(mob, what, index));
+    public static Optional<DropItems> items(int mob, What what, int index, boolean all) {
+        return ask(question(mob, what, index), new DropsRequest(mob, what.ordinal(), index, all));
     }
 
-    public static Optional<LootView> tables(EntityType<?> mob) {
-        return ask(question(mob, What.TABLES, 0), DropsRequest.of(mob, What.TABLES, 0));
+    public static Optional<LootView> tables(int mob) {
+        return ask(question(mob, What.TABLES, 0), new DropsRequest(mob, What.TABLES.ordinal(), 0, true));
     }
 
-    public static Optional<TableView> table(EntityType<?> mob, String table) {
-        int id = BuiltInRegistries.ENTITY_TYPE.getId(mob);
-        return ask(new Question(id, -1, 0, table), new TableRequest(id, table));
+    public static Optional<TableView> table(int mob, String table) {
+        return ask(new Question(mob, -1, 0, table), new TableRequest(mob, table));
     }
 
-    private static Question question(EntityType<?> mob, What what, int index) {
-        return new Question(BuiltInRegistries.ENTITY_TYPE.getId(mob), what.ordinal(), index, "");
+    private static Question question(int mob, What what, int index) {
+        return new Question(mob, what.ordinal(), index, "");
     }
 
     @SuppressWarnings("unchecked")
     private static <T> Optional<T> ask(Question question, CustomPacketPayload request) {
         Object known = KNOWN.get(question);
-        if (known != null) return Optional.of((T) known);
+        if (known != null && !OLD.contains(question)) return Optional.of((T) known);
         long now = Util.getMillis();
         Long before = ASKED.get(question);
         if (before == null || now - before >= PATIENCE) {
             ASKED.put(question, now);
             ClientCodex.send(request);
         }
-        return Optional.empty();
+        return Optional.ofNullable((T) known);
     }
 
     // ------------------------------------------------------------ answers
 
     public static void receive(MobDrops drops) {
         if (!drops.ready()) return;
-        receive(new Question(drops.mob(), What.DROPS.ordinal(), 0, ""), drops, MobDrops::part, MobDrops::parts, MobDrops::lines,
-                (first, lines) -> new MobDrops(first.mob(), true, 0, 1, lines, first.rows()));
+        Question question = question(drops.mob(), What.DROPS, drops.all() ? ALL : 0);
+        // Its lines can be in another order now, so whatever belongs to one of them is asked for again.
+        KNOWN.keySet().removeIf(one -> one.mob == drops.mob() && !one.equals(question) && (one.what == What.ROW.ordinal() || one.what == What.MADE.ordinal() || one.what == What.TABLES.ordinal()));
+        receive(question, drops, MobDrops::part, MobDrops::parts, MobDrops::lines,
+                (first, lines) -> new MobDrops(first.mob(), true, first.all(), 0, 1, lines, first.rows(), first.open(), first.here()));
     }
 
     public static void receive(DropItems items) {
@@ -110,6 +127,7 @@ public final class ClientDrops {
         all.add(packet);
         if (all.size() < parts.applyAsInt(packet)) return;
         PARTS.remove(question);
+        OLD.remove(question);
         List<E> together = new ArrayList<>();
         all.forEach(one -> together.addAll(content.apply((T) one)));
         KNOWN.put(question, whole.apply((T) all.getFirst(), List.copyOf(together)));

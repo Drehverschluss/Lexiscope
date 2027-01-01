@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.io.IOException;
 import java.io.Reader;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import javax.annotation.Nullable;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -35,24 +37,43 @@ public final class DropFiles extends SimplePreparableReloadListener<DropFiles.Lo
     private static volatile Loaded current = new Loaded(List.of(), List.of(), List.of());
 
     /** One or several ids and tags. */
-    private static final Codec<List<TagOrElementLocation>> SEVERAL = Codec.either(ExtraCodecs.TAG_OR_ELEMENT_ID, ExtraCodecs.TAG_OR_ELEMENT_ID.listOf())
+    static final Codec<List<TagOrElementLocation>> SEVERAL = Codec.either(ExtraCodecs.TAG_OR_ELEMENT_ID, ExtraCodecs.TAG_OR_ELEMENT_ID.listOf())
             .xmap(either -> either.map(List::of, list -> list), list -> list.size() == 1 ? Either.left(list.getFirst()) : Either.right(list));
 
     /**
-     * One line of "Chance per kill". It shows for every boss that rolls the table, the chance comes from there.
+     * How one line of "Chance per kill" looks.
      *
      * @param name a translation key or plain text
-     * @param icon without one the first item of the table
+     * @param icon without one the first item
      * @param note a few words behind the name, a translation key or plain text
+     * @param rare shows later than the others if players unlock mobs by kills
      */
-    public record Row(String name, Optional<ResourceLocation> icon, ResourceLocation table, int order, Optional<String> note, List<Filter> filters) {
+    public record Look(String name, Optional<ResourceLocation> icon, int order, Optional<String> note, List<Filter> filters, boolean rare) {
+        /** @param otherwise the name if the file has none, null if it needs one */
+        static MapCodec<Look> codec(@Nullable String otherwise) {
+            return RecordCodecBuilder.mapCodec(instance -> instance.group(
+                    (otherwise == null ? Codec.STRING.fieldOf("name") : Codec.STRING.optionalFieldOf("name", otherwise)).forGetter(Look::name),
+                    ResourceLocation.CODEC.optionalFieldOf("icon").forGetter(Look::icon),
+                    Codec.INT.optionalFieldOf("order", 0).forGetter(Look::order),
+                    Codec.STRING.optionalFieldOf("note").forGetter(Look::note),
+                    Filter.CODEC.listOf().optionalFieldOf("filters", List.of()).forGetter(Look::filters),
+                    Codec.BOOL.optionalFieldOf("rare", false).forGetter(Look::rare)).apply(instance, Look::new));
+        }
+
+        Look named(String name) {
+            return new Look(name, icon, order, note, filters, rare);
+        }
+
+        public Look noted(Optional<String> note) {
+            return note.isEmpty() ? this : new Look(name, icon, order, note, filters, rare);
+        }
+    }
+
+    /** One line of "Chance per kill". It shows for every boss or mob that rolls the table, the chance comes from there. */
+    public record Row(Look look, ResourceLocation table) {
         static final Codec<Row> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                Codec.STRING.fieldOf("name").forGetter(Row::name),
-                ResourceLocation.CODEC.optionalFieldOf("icon").forGetter(Row::icon),
-                ResourceLocation.CODEC.fieldOf("table").forGetter(Row::table),
-                Codec.INT.optionalFieldOf("order", 0).forGetter(Row::order),
-                Codec.STRING.optionalFieldOf("note").forGetter(Row::note),
-                Filter.CODEC.listOf().optionalFieldOf("filters", List.of()).forGetter(Row::filters)).apply(instance, Row::new));
+                Look.codec(null).forGetter(Row::look),
+                ResourceLocation.CODEC.fieldOf("table").forGetter(Row::table)).apply(instance, Row::new));
     }
 
     /** A button that shows only some of the items. */
@@ -96,7 +117,7 @@ public final class DropFiles extends SimplePreparableReloadListener<DropFiles.Lo
         return read(rows, sources, broken);
     }
 
-    private static void text(FileToIdConverter files, ResourceManager manager, BiConsumer<ResourceLocation, String> out, List<Broken> broken) {
+    static void text(FileToIdConverter files, ResourceManager manager, BiConsumer<ResourceLocation, String> out, List<Broken> broken) {
         for (Map.Entry<ResourceLocation, Resource> one : files.listMatchingResources(manager).entrySet()) {
             try (Reader reader = one.getValue().openAsReader()) {
                 out.accept(one.getKey(), EntryFiles.readAll(reader));
@@ -110,11 +131,11 @@ public final class DropFiles extends SimplePreparableReloadListener<DropFiles.Lo
     public static Loaded read(Map<ResourceLocation, String> rows, Map<ResourceLocation, String> sources, List<Broken> broken) {
         broken = new ArrayList<>(broken);
         List<Named<Row>> allRows = new ArrayList<>(read(rows, Row.CODEC, broken));
-        allRows.sort(Comparator.comparingInt((Named<Row> row) -> row.content.order).thenComparing(Named::file));
+        allRows.sort(Comparator.comparingInt((Named<Row> row) -> row.content.look.order).thenComparing(Named::file));
         return new Loaded(List.copyOf(allRows), read(sources, Source.CODEC, broken), List.copyOf(broken));
     }
 
-    private static <T> List<Named<T>> read(Map<ResourceLocation, String> texts, Codec<T> codec, List<Broken> broken) {
+    static <T> List<Named<T>> read(Map<ResourceLocation, String> texts, Codec<T> codec, List<Broken> broken) {
         List<Named<T>> all = new ArrayList<>();
         new TreeMap<>(texts).forEach((file, text) -> {
             try {
@@ -132,6 +153,10 @@ public final class DropFiles extends SimplePreparableReloadListener<DropFiles.Lo
     @Override
     protected void apply(Loaded loaded, ResourceManager manager, ProfilerFiller profiler) {
         current = loaded;
-        loaded.broken.forEach(one -> Constants.LOG.error("Lexiscope: ignoring the file {}: {}", one.file, one.reason));
+        report(loaded.broken);
+    }
+
+    static void report(List<Broken> broken) {
+        broken.forEach(one -> Constants.LOG.error("Lexiscope: ignoring the file {}: {}", one.file, one.reason));
     }
 }

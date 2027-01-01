@@ -58,21 +58,35 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
 
     @Override
     protected Map<ResourceLocation, Merged> prepare(ResourceManager manager, ProfilerFiller profiler) {
+        return merge(sources(FILES, manager, EntryFiles::broken));
+    }
+
+    interface OnBroken {
+        void accept(ResourceLocation file, String pack, String reason);
+    }
+
+    /** All files of a folder, also those with the same name in several packs: first the ones of Lexiscope, then in the order of their data packs. */
+    static List<Source> sources(FileToIdConverter files, ResourceManager manager, OnBroken broken) {
         List<String> packs = manager.listPacks().map(PackResources::packId).toList();
         List<Source> sources = new ArrayList<>();
-        FILES.listMatchingResourceStacks(manager).forEach((path, stack) -> {
+        files.listMatchingResourceStacks(manager).forEach((path, stack) -> {
             for (Resource resource : stack) {
-                ResourceLocation file = FILES.fileToId(path);
+                ResourceLocation file = files.fileToId(path);
                 try (Reader reader = resource.openAsReader()) {
                     sources.add(new Source(file, resource.sourcePackId(), readAll(reader)));
                 } catch (IOException | RuntimeException e) {
-                    broken(file, resource.sourcePackId(), e.toString());
+                    broken.accept(file, resource.sourcePackId(), e.toString());
                 }
             }
         });
         sources.sort(Comparator.comparingInt((Source source) -> isOwn(source.pack) ? -1 : packs.indexOf(source.pack))
                 .thenComparing(Source::file));
-        return merge(sources);
+        return sources;
+    }
+
+    /** Is the mod of this mob there. Then a mob that is missing is a typo, without it a file for it is normal. */
+    static boolean isInstalled(ResourceLocation mob) {
+        return BuiltInRegistries.ENTITY_TYPE.keySet().stream().anyMatch(id -> id.getNamespace().equals(mob.getNamespace()));
     }
 
     @Override
@@ -111,9 +125,7 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
         if (result.error().isPresent()) return broken(source.file, source.pack, field(json) + firstLine(result.error().get().message()));
         MobEntry entry = result.getOrThrow();
         if (!BuiltInRegistries.ENTITY_TYPE.containsKey(entry.entity())) {
-            // A file for a mod that is not installed is normal. With other mobs of that mod around it is a typo.
-            boolean installed = BuiltInRegistries.ENTITY_TYPE.keySet().stream().anyMatch(id -> id.getNamespace().equals(entry.entity().getNamespace()));
-            return installed ? broken(source.file, source.pack, "there is no mob " + entry.entity()) : Optional.empty();
+            return isInstalled(entry.entity()) ? broken(source.file, source.pack, "there is no mob " + entry.entity()) : Optional.empty();
         }
         String unknown = json.getAsJsonObject().keySet().stream().filter(field -> !MobEntry.FIELDS.contains(field)).collect(Collectors.joining(", "));
         if (!unknown.isEmpty()) Constants.LOG.warn("Lexiscope: {} (pack {}) has fields I don't know, they are ignored: {}", source.file, source.pack, unknown);

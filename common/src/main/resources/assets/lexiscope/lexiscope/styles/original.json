@@ -79,6 +79,8 @@
     "page_text": "#2C1D10",
     "page_body": "#3F2D18",
     "page_note": "#5E4629",
+    "page_faint": "#786650",
+    "page_fade": "#73DCC9AB",
     "page_tier": "#6D1FB0",
     "page_line": "#B99B6B",
     "page_selected_fill": "#CFB585",

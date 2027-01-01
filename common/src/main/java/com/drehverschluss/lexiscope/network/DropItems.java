@@ -33,7 +33,7 @@ public record DropItems(int mob, int what, int index, int part, int parts, List<
     public record Entry(ItemStack item, Optional<Double> chance, int filters) {}
 
     public static List<DropItems> of(int mob, int index, Drops.Row row) {
-        List<DropFiles.Filter> filters = row.file().filters().stream().limit(8).toList();
+        List<DropFiles.Filter> filters = row.look().filters().stream().limit(8).toList();
         List<Entry> items = row.items().stream().map(item -> {
             int fits = 0;
             for (int i = 0; i < filters.size(); i++) if (filters.get(i).items().stream().anyMatch(one -> fits(item.item(), one))) fits |= 1 << i;

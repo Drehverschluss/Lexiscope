@@ -4,6 +4,9 @@ import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.client.ClientDrops;
 import com.drehverschluss.lexiscope.data.DropFiles;
 import com.drehverschluss.lexiscope.data.EntryFiles;
+import com.drehverschluss.lexiscope.data.GroupFiles;
+import com.drehverschluss.lexiscope.data.RuleFiles;
+import com.drehverschluss.lexiscope.data.StepFiles;
 import com.drehverschluss.lexiscope.drops.DropSources;
 import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.DropItems;
@@ -26,6 +29,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
@@ -51,10 +55,14 @@ public class LexiscopeNeoForge {
     private static final String NETWORK_VERSION = "1";
 
     public LexiscopeNeoForge(IEventBus modEventBus, ModContainer modContainer) {
+        modContainer.registerConfig(ModConfig.Type.SERVER, LexiscopeServerConfig.SPEC);
         modEventBus.addListener(RegisterPayloadHandlersEvent.class, LexiscopeNeoForge::registerPackets);
         NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> {
             event.addListener(new EntryFiles());
             event.addListener(new DropFiles());
+            event.addListener(new RuleFiles());
+            event.addListener(new GroupFiles());
+            event.addListener(new StepFiles());
         });
         DropSources.add(new AddedTables());
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> CodexServer.of(event.getServer()));

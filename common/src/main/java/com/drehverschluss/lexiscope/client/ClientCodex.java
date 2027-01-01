@@ -5,15 +5,15 @@ import com.drehverschluss.lexiscope.network.KillCounts;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.network.MobRequest;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import net.minecraft.Util;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.world.entity.EntityType;
 
 /** What the client knows from the server it is on. Empty again after leaving. Only used on the client thread, and without client classes so that the network code can name it. */
 public final class ClientCodex {
@@ -32,9 +32,12 @@ public final class ClientCodex {
 
     private static State state = State.OFFLINE;
     private static List<CodexList.Line> lines = List.of();
-    private static final Map<EntityType<?>, MobDetails> DETAILS = new HashMap<>();
-    private static final Map<EntityType<?>, Integer> KILLS = new HashMap<>();
-    private static final Map<EntityType<?>, Long> ASKED = new HashMap<>();
+    /** The keys are the numbers of the entries, see {@link CodexList.Line#key}. */
+    private static final Map<Integer, MobDetails> DETAILS = new HashMap<>();
+    private static final Map<Integer, Integer> KILLS = new HashMap<>();
+    private static final Map<Integer, Long> ASKED = new HashMap<>();
+    /** Details that were true once, something has happened since then. */
+    private static final Set<Integer> OLD = new HashSet<>();
     @Nullable
     private static Consumer<CustomPacketPayload> server;
 
@@ -54,6 +57,7 @@ public final class ClientCodex {
         KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
+        OLD.clear();
         ClientDrops.clear();
     }
 
@@ -62,24 +66,29 @@ public final class ClientCodex {
         lines = list.lines();
         DETAILS.clear();
         ASKED.clear();
+        OLD.clear();
         ClientDrops.clear();
         state = State.READY;
     }
 
     public static void receive(MobDetails details) {
-        BuiltInRegistries.ENTITY_TYPE.getHolder(details.mob()).ifPresent(type -> {
-            DETAILS.put(type.value(), details);
-            ASKED.remove(type.value());
-        });
+        DETAILS.put(details.mob(), details);
+        ASKED.remove(details.mob());
+        OLD.remove(details.mob());
     }
 
     public static void receive(KillCounts counts) {
-        counts.kills().forEach((mob, kills) -> BuiltInRegistries.ENTITY_TYPE.getHolder(mob).ifPresent(type -> KILLS.put(type.value(), kills)));
+        KILLS.putAll(counts.kills());
+        // A kill can show more about a mob. What is known stays until the answer is there.
+        counts.kills().keySet().forEach(mob -> {
+            if (DETAILS.containsKey(mob)) OLD.add(mob);
+            ClientDrops.old(mob);
+        });
     }
 
     /** How often the own player has defeated this mob. For a boss that is a victory, also if somebody else had the last hit. */
-    public static int kills(EntityType<?> type) {
-        return KILLS.getOrDefault(type, 0);
+    public static int kills(int mob) {
+        return KILLS.getOrDefault(mob, 0);
     }
 
     public static State state() {
@@ -92,17 +101,26 @@ public final class ClientCodex {
     }
 
     /** What the last answer said. For normal mobs that is true for the place the player was at, so {@link #ask} again whenever one is selected. */
-    public static Optional<MobDetails> details(EntityType<?> type) {
-        return Optional.ofNullable(DETAILS.get(type));
+    public static Optional<MobDetails> details(int mob) {
+        return Optional.ofNullable(DETAILS.get(mob));
     }
 
-    /** Asks the server, unless an answer is already on its way. */
-    public static void ask(EntityType<?> type) {
+    /** Nothing is known, or something has changed since then. */
+    public static boolean isOld(int mob) {
+        return OLD.contains(mob) || !DETAILS.containsKey(mob);
+    }
+
+    /**
+     * Asks the server, unless an answer is already on its way.
+     *
+     * @param all also what the player has not unlocked, for operators
+     */
+    public static void ask(int mob, boolean all) {
         long now = Util.getMillis();
-        Long before = ASKED.get(type);
+        Long before = ASKED.get(mob);
         if (server == null || before != null && now - before < PATIENCE) return;
-        ASKED.put(type, now);
-        server.accept(MobRequest.of(type));
+        ASKED.put(mob, now);
+        server.accept(new MobRequest(mob, all));
     }
 
     /** Nothing happens on a server without Lexiscope. */

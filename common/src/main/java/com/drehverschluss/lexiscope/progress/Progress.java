@@ -59,6 +59,20 @@ public final class Progress extends WorldFile {
         return progress == null ? MobProgress.View.NONE : progress.view();
     }
 
+    /** How many kills count for what a player may know. */
+    public int known(UUID player, ResourceLocation mob) {
+        Player own = players.get(player);
+        MobProgress progress = own == null ? null : own.mobs.get(mob);
+        return progress == null ? 0 : progress.scanned ? Math.max(1, progress.kills) : progress.kills;
+    }
+
+    /** @return false if it was known already */
+    boolean scanned(UUID player, ResourceLocation mob) {
+        if (known(player, mob) > 0) return false;
+        change(player, mob, one -> one.scanned = true);
+        return true;
+    }
+
     void change(UUID player, ResourceLocation mob, Consumer<MobProgress> change) {
         change.accept(players.computeIfAbsent(player, key -> new Player()).mobs.computeIfAbsent(mob, key -> new MobProgress()));
         setDirty();

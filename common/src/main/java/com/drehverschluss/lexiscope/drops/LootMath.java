@@ -1,5 +1,6 @@
 package com.drehverschluss.lexiscope.drops;
 
+import com.drehverschluss.lexiscope.places.Here;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -30,7 +31,8 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 /**
  * Works out what a loot table gives, without rolling it. Follows {@code LootPool}, {@code LootPoolEntryContainer} and {@code LootItemFunction} of the game step by
- * step, for a kill by a player without Looting. Whatever is not surely understood makes a drop inexact, then nobody shows a number for it.
+ * step, for a kill by a player without Looting. Whatever is not surely understood makes a drop inexact, then nobody shows a number for it. Conditions about the place
+ * are decided for the place of the one who asks, time and weather never.
  */
 final class LootMath {
     /** A condition of NeoForge for loot modifiers. Only a text, so the game alone does not mind. */
@@ -76,15 +78,26 @@ final class LootMath {
         }
     }
 
-    record Chance(double p, boolean exact) {
+    /** @param why only for what never happens, and null if that is meant to be so */
+    record Chance(double p, boolean exact, @Nullable Why why) {
         static final Chance ALWAYS = new Chance(1, true), NEVER = new Chance(0, true), UNKNOWN = new Chance(1, false);
 
+        Chance(double p, boolean exact) {
+            this(p, exact, null);
+        }
+
+        static Chance never(Why why) {
+            return new Chance(0, true, why);
+        }
+
         Chance and(Chance other) {
-            return new Chance(p * other.p, exact && other.exact || isNever() || other.isNever());
+            // Without a reason it can never come, nothing else matters then.
+            Why both = !isNever() ? other.why : !other.isNever() || why == null ? why : other.why;
+            return new Chance(p * other.p, exact && other.exact || isNever() || other.isNever(), both);
         }
 
         Chance not() {
-            return exact ? new Chance(1 - p, true) : UNKNOWN;
+            return exact ? new Chance(1 - p, true, p >= 1 ? Why.CONDITIONS : null) : UNKNOWN;
         }
 
         boolean isNever() {
@@ -95,8 +108,12 @@ final class LootMath {
     /** What one roll of a table gives. */
     static final class Result {
         final Map<Target, Amount> amounts = new LinkedHashMap<>();
-        /** Only possible under a condition that is not met in a usual kill. */
-        final Set<Target> sometimes = new LinkedHashSet<>();
+        /** Only possible under a condition that is not met in a usual kill here. */
+        final Map<Target, Why> sometimes = new LinkedHashMap<>();
+
+        void never(Target target, @Nullable Why why) {
+            sometimes.merge(target, why == null ? Why.CONDITIONS : why, Why::or);
+        }
 
         void add(Target target, Amount amount) {
             amounts.merge(target, amount, Amount::and);
@@ -104,14 +121,16 @@ final class LootMath {
 
         void add(Result other) {
             other.amounts.forEach(this::add);
-            sometimes.addAll(other.sometimes);
+            other.sometimes.forEach(this::never);
         }
 
         Result after(Chance chance) {
             Result result = new Result();
-            if (chance.isNever()) result.sometimes.addAll(amounts.keySet());
+            if (chance.isNever()) amounts.keySet().forEach(target -> result.never(target, chance.why));
             else amounts.forEach((target, amount) -> result.amounts.put(target, amount.after(chance)));
-            result.sometimes.addAll(sometimes);
+            sometimes.forEach((target, why) -> {
+                if (!result.sometimes.containsKey(target)) result.never(target, why);
+            });
             return result;
         }
     }
@@ -130,14 +149,24 @@ final class LootMath {
     private final Set<ResourceLocation> rows;
     /** The table a kill starts with. */
     private final ResourceLocation root;
+    /** Null if the place does not matter to whoever asks. */
+    @Nullable
+    private final Here here;
+    private boolean asksPlace;
     private final List<ResourceLocation> visited = new ArrayList<>();
 
     /** @param rows tables whose items are counted on their own */
-    LootMath(LootTables tables, LootContext context, ResourceLocation root, Set<ResourceLocation> rows) {
+    LootMath(LootTables tables, LootContext context, ResourceLocation root, Set<ResourceLocation> rows, @Nullable Here here) {
+        this.here = here;
         this.tables = tables;
         this.context = context;
         this.root = root;
         this.rows = rows;
+    }
+
+    /** Has any condition looked at the place. */
+    boolean asksPlace() {
+        return asksPlace;
     }
 
     /** The table the math starts with. Nobody draws from a table that is missing. */
@@ -161,7 +190,7 @@ final class LootMath {
             return;
         }
         inner.amounts.forEach((target, amount) -> out.add(inRow(target, id), amount));
-        inner.sometimes.forEach(target -> out.sometimes.add(inRow(target, id)));
+        inner.sometimes.forEach((target, why) -> out.never(inRow(target, id), why));
     }
 
     private static Target inRow(Target target, ResourceLocation row) {
@@ -182,7 +211,7 @@ final class LootMath {
         for (int i = 0; i < math.leaves.size(); i++) {
             double drawn = math.drawn[i];
             Result given = leaf(math.leaves.get(i), functions);
-            roll.sometimes.addAll(given.sometimes);
+            given.sometimes.forEach(roll::never);
             given.amounts.forEach((target, amount) -> {
                 double[] sum = chances.computeIfAbsent(target, key -> new double[amount.chances.length]);
                 if (sum.length < amount.chances.length) chances.put(target, sum = Arrays.copyOf(sum, amount.chances.length));
@@ -196,9 +225,16 @@ final class LootMath {
             one[0] = Math.max(0, rest);
             roll.amounts.put(target, new Amount(Chances.times(math.rolls.chances, one), exact.get(target) && math.rolls.exact && math.exact));
         });
-        math.never.forEach(entry -> mentioned(entry, roll.sometimes, 0));
+        math.never.forEach(one -> {
+            Set<Target> targets = new LinkedHashSet<>();
+            mentioned(one.entry, targets, 0);
+            targets.forEach(target -> roll.never(target, one.why));
+        });
         return roll.after(math.condition);
     }
+
+    /** An entry that can't be drawn. */
+    private record Never(JsonObject entry, @Nullable Why why) {}
 
     /** The entries of one pool with the chance for each of them to be drawn in a roll. */
     private final class Pool {
@@ -207,7 +243,7 @@ final class LootMath {
         final List<Leaf> leaves = new ArrayList<>();
         final double[] drawn;
         /** Entries that can't be drawn in a usual kill. */
-        final List<JsonObject> never = new ArrayList<>();
+        final List<Never> never = new ArrayList<>();
         boolean exact = true;
 
         Pool(JsonObject pool) {
@@ -252,7 +288,7 @@ final class LootMath {
             Chance condition = all(entry.get("conditions"));
             exact &= condition.exact;
             if (condition.isNever()) {
-                never.add(entry);
+                never.add(new Never(entry, condition.why));
                 return List.of(new Scene(1, false, List.of()));
             }
             List<Scene> scenes = new ArrayList<>();
@@ -333,7 +369,9 @@ final class LootMath {
                 if (table == null) return;
                 Set<Target> inner = new LinkedHashSet<>();
                 for (JsonObject pool : objects(table.get("pools"))) for (JsonObject one : objects(pool.get("entries"))) mentioned(one, inner, depth + 1);
-                inner.forEach(target -> out.add(id != null && rows.contains(id) ? inRow(target, id) : target));
+                boolean isRow = id != null && rows.contains(id);
+                inner.forEach(target -> out.add(isRow ? inRow(target, id) : target));
+                if (isRow) out.add(new Target(id, null));
             }
             default -> {}
         }
@@ -425,30 +463,108 @@ final class LootMath {
             case "random_chance" -> share(condition.get("chance"));
             case "random_chance_with_enchanted_bonus" -> new Chance(Math.clamp(condition.get("unenchanted_chance").getAsDouble(), 0, 1), true);
             case "table_bonus" -> condition.get("chances") instanceof JsonArray list && !list.isEmpty() ? new Chance(Math.clamp(list.get(0).getAsDouble(), 0, 1), true) : Chance.UNKNOWN;
-            case "inverted" -> condition.get("term") instanceof JsonObject term ? chance(term).not() : Chance.UNKNOWN;
+            case "inverted" -> {
+                if (!(condition.get("term") instanceof JsonObject term)) yield Chance.UNKNOWN;
+                Chance not = chance(term).not();
+                yield not.isNever() && type(term, "condition").equals("location_check") ? Chance.never(Why.PLACE) : not;
+            }
             case "all_of" -> all(condition.get("terms"));
             case "any_of" -> {
                 Chance none = Chance.ALWAYS;
                 boolean sure = false;
+                Why why = null;
                 for (JsonObject term : objects(condition.get("terms"))) {
                     Chance one = chance(term);
                     sure |= one.exact && one.p >= 1;
+                    if (one.isNever() && one.why != null) why = why == null ? one.why : why.or(one.why);
                     none = one.exact ? none.and(one.not()) : new Chance(none.p, false);
                 }
-                yield sure ? Chance.ALWAYS : none.exact ? none.not() : Chance.UNKNOWN;
+                Chance any = sure ? Chance.ALWAYS : none.exact ? none.not() : Chance.UNKNOWN;
+                yield any.isNever() && why != null ? Chance.never(why) : any;
             }
             case "reference" -> tables.encoded(Registries.PREDICATE, text(condition, "name"), LootItemCondition.DIRECT_CODEC).map(one -> chance(one.getAsJsonObject())).orElse(Chance.UNKNOWN);
             // The game decides these itself. They say something about the mob or the player, and both are as usual here.
-            case "entity_properties", "damage_source_properties", "entity_scores", "match_tool", "block_state_property", "enchantment_active_check" -> {
-                try {
-                    yield LootItemCondition.DIRECT_CODEC.parse(tables.ops(), condition).getOrThrow().test(context) ? Chance.ALWAYS : Chance.NEVER;
-                } catch (RuntimeException e) {
-                    yield Chance.UNKNOWN;
-                }
-            }
-            // Place, time and weather are others at every kill, and nobody knows what conditions of other mods do.
+            case "entity_properties" -> entity(condition);
+            case "damage_source_properties", "entity_scores", "match_tool", "block_state_property", "enchantment_active_check" -> game(condition, why(condition));
+            case "location_check" -> condition.get("predicate") instanceof JsonObject predicate ? place(predicate, condition) : Chance.ALWAYS;
+            // Time and weather are others at every kill, and nobody knows what conditions of other mods do.
             default -> Chance.UNKNOWN;
         };
+    }
+
+    private Chance game(JsonObject condition, Why why) {
+        try {
+            return LootItemCondition.DIRECT_CODEC.parse(tables.ops(), condition).getOrThrow().test(context) ? Chance.ALWAYS : Chance.never(why);
+        } catch (RuntimeException e) {
+            return Chance.UNKNOWN;
+        }
+    }
+
+    private Chance entity(JsonObject condition) {
+        if (!(condition.get("predicate") instanceof JsonObject predicate)) return game(condition, Why.CONDITIONS);
+        if (predicate.has("stepping_on") || predicate.has("movement_affected_by")) return Chance.UNKNOWN;
+        if (!predicate.has("location")) return game(condition, why(condition));
+        // The mob stands where the player is who asks. Nobody knows where the one stands who kills it.
+        if (!type(condition, "entity").equals("this") || !(predicate.get("location") instanceof JsonObject place)) return Chance.UNKNOWN;
+        JsonObject rest = condition.deepCopy();
+        rest.getAsJsonObject("predicate").remove("location");
+        return game(rest, Why.CONDITIONS).and(place(place));
+    }
+
+    /** What the game wants to have instead of a kill by a player. */
+    private static Why why(JsonObject condition) {
+        if (!(condition.get("predicate") instanceof JsonObject predicate)) return Why.CONDITIONS;
+        if (type(condition, "condition").equals("entity_properties")) return type(condition, "entity").contains("attacker") || type(condition, "entity").contains("killer") ? killer(predicate) : Why.CONDITIONS;
+        for (JsonObject tag : objects(predicate.get("tags"))) if (type(tag, "id").equals("is_lightning") && tag.has("expected") && tag.get("expected").getAsBoolean()) return new Why(Why.Kind.LIGHTNING, List.of());
+        for (String by : List.of("source_entity", "direct_entity")) if (predicate.get(by) instanceof JsonObject who) return killer(who);
+        return Why.CONDITIONS;
+    }
+
+    /** A variant stands behind the id, like {@code minecraft:frog/warm}. */
+    private static Why killer(JsonObject who) {
+        if (!who.has("type")) return Why.CONDITIONS;
+        String variant = who.get("type_specific") instanceof JsonObject specific ? type(specific, "variant") : "";
+        List<String> names = new ArrayList<>();
+        if (who.get("type") instanceof JsonArray several) several.forEach(one -> names.add(one.getAsString()));
+        else names.add(who.get("type").getAsString());
+        return new Why(Why.Kind.KILLER, names.stream().map(name -> variant.isEmpty() ? name : name + "/" + variant).toList());
+    }
+
+    /** What a place is asked for, the others need the very spot where the mob dies. */
+    private static final List<String> PLACE = List.of("dimension", "structures", "biomes", "position");
+
+    /** @param predicate a location predicate of the game */
+    Chance place(JsonObject predicate) {
+        return place(predicate, new JsonObject());
+    }
+
+    /** @param offset may have the fields {@code offsetX} and so on */
+    private Chance place(JsonObject predicate, JsonObject offset) {
+        if (PLACE.stream().anyMatch(predicate::has)) asksPlace = true;
+        if (here == null) return Chance.UNKNOWN;
+        for (String key : PLACE) {
+            if (!predicate.has(key)) continue;
+            JsonObject one = new JsonObject(), only = new JsonObject();
+            only.add(key, predicate.get(key));
+            one.addProperty("condition", "minecraft:location_check");
+            for (String axis : List.of("offsetX", "offsetY", "offsetZ")) if (offset.has(axis)) one.add(axis, offset.get(axis));
+            one.add("predicate", only);
+            Chance fits = game(one, where(key, predicate.get(key)));
+            if (fits.isNever() || !fits.exact) return fits;
+        }
+        return PLACE.containsAll(predicate.keySet()) ? Chance.ALWAYS : Chance.UNKNOWN;
+    }
+
+    private static Why where(String key, JsonElement value) {
+        if (key.equals("position")) return Why.PLACE;
+        List<String> names = new ArrayList<>();
+        if (value instanceof JsonArray several) several.forEach(one -> names.add(one.getAsString()));
+        else names.add(value.getAsString());
+        return new Why(switch (key) {
+            case "dimension" -> Why.Kind.DIMENSION;
+            case "biomes" -> Why.Kind.BIOME;
+            default -> Why.Kind.STRUCTURE;
+        }, List.copyOf(names));
     }
 
     /** A chance can also be rolled, then it is as good as the middle. */
@@ -504,14 +620,14 @@ final class LootMath {
         List<Drawn> all = new ArrayList<>();
         JsonObject json = tables.json(root);
         if (json == null) return all;
-        for (JsonObject one : objects(json.get("pools"))) {
-            Pool pool = new Pool(one);
+        for (JsonObject part : objects(json.get("pools"))) {
+            Pool pool = new Pool(part);
             for (int i = 0; i < pool.leaves.size(); i++) {
                 Leaf leaf = pool.leaves.get(i);
                 double drawn = Chances.atLeastOne(Chances.times(pool.rolls.chances, new double[] {1 - pool.drawn[i], pool.drawn[i]})) * pool.condition.p;
                 all.add(new Drawn(leaf.entry, shown(leaf), leaf.weight, pool.exact && pool.rolls.exact && pool.condition.exact ? Optional.of(drawn) : Optional.empty()));
             }
-            for (JsonObject entry : pool.never) all.add(new Drawn(entry, shown(new Leaf(entry, null, 1)), entry.has("weight") ? entry.get("weight").getAsInt() : 1, Optional.empty()));
+            for (Never one : pool.never) all.add(new Drawn(one.entry, shown(new Leaf(one.entry, null, 1)), one.entry.has("weight") ? one.entry.get("weight").getAsInt() : 1, Optional.empty()));
         }
         return all;
     }

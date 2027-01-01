@@ -1,0 +1,8 @@
+{
+  "name": "Tagged cows",
+  "mod": "Farm",
+  "model": "minecraft:cow",
+  "members": ["minecraft:cow", "minecraft:mooshroom"],
+  "marker": { "tag": "lexi_gold" },
+  "own_drops": "Gold, if you are lucky"
+}

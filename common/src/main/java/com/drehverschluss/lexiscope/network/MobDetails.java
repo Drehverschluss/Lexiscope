@@ -1,6 +1,7 @@
 package com.drehverschluss.lexiscope.network;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.codex.Steps;
 import com.drehverschluss.lexiscope.data.MobEntry.Place;
 import com.drehverschluss.lexiscope.places.PlaceIndex;
 import com.drehverschluss.lexiscope.places.PlaceOrigin;
@@ -20,11 +21,12 @@ import net.minecraft.resources.ResourceLocation;
  *
  * @param strength for a normal mob at the place of the player, empty if the mob can't be read
  * @param progress of the player who asks
+ * @param open how many parts this player has unlocked, see {@link Steps}. The strength is missing if it is none
  */
-public record MobDetails(int mob, Optional<Strength> strength, Places places, MobProgress.View progress) implements CustomPacketPayload {
+public record MobDetails(int mob, Optional<Strength> strength, Places places, MobProgress.View progress, int open) implements CustomPacketPayload {
     public static final Type<MobDetails> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "details"));
     public static final StreamCodec<RegistryFriendlyByteBuf, MobDetails> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, MobDetails::mob,
-            ByteBufCodecs.optional(Strength.STREAM_CODEC), MobDetails::strength, Places.STREAM_CODEC, MobDetails::places, MobProgress.View.STREAM_CODEC, MobDetails::progress, MobDetails::new);
+            ByteBufCodecs.optional(Strength.STREAM_CODEC), MobDetails::strength, Places.STREAM_CODEC, MobDetails::places, MobProgress.View.STREAM_CODEC, MobDetails::progress, ByteBufCodecs.VAR_INT, MobDetails::open, MobDetails::new);
 
     /**
      * @param origin empty if nobody knows a place

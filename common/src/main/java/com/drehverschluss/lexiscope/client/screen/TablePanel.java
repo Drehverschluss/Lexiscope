@@ -6,17 +6,17 @@ import com.drehverschluss.lexiscope.client.style.StyleColor;
 import com.drehverschluss.lexiscope.client.ui.Canvas;
 import com.drehverschluss.lexiscope.drops.Problem;
 import com.drehverschluss.lexiscope.drops.TableEntry;
+import com.drehverschluss.lexiscope.network.CodexList.Line;
 import com.drehverschluss.lexiscope.network.TableView;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.EntityType;
 
 /** One loot table for pack makers: every entry with its id, weight and chance, where the table comes from, and what is wrong with it. */
 final class TablePanel extends Panel {
-    private final EntityType<?> mob;
+    private final Line mob;
     private final String table, from;
     private final Locale locale;
     private final Consumer<String> copy, open;
@@ -28,7 +28,7 @@ final class TablePanel extends Panel {
      * @param copy takes an id that was clicked
      * @param open takes the id of a table inside of this one
      */
-    TablePanel(String key, EntityType<?> mob, String table, String from, Locale locale, Consumer<String> copy, Consumer<String> open) {
+    TablePanel(String key, Line mob, String table, String from, Locale locale, Consumer<String> copy, Consumer<String> open) {
         super(key);
         this.mob = mob;
         this.table = table;
@@ -42,13 +42,13 @@ final class TablePanel extends Panel {
     void draw(Canvas canvas, Canvas.Rect head, Canvas.Rect body, Canvas.Rect foot) {
         if (table.isEmpty()) {
             title(canvas, head, ScreenTexts.text("tables.none"), "", head.right());
-            canvas.paragraph(ScreenTexts.text("tables.none.text"), body.x(), body.y() + canvas.size(6), body.width(), canvas.text, StyleColor.LEATHER_NOTE);
+            canvas.paragraph(ScreenTexts.text(mob, "tables.none.text"), body.x(), body.y() + canvas.size(6), body.width(), canvas.text, StyleColor.LEATHER_NOTE);
             foot(canvas, foot, "", StyleColor.LEATHER_NOTE, from);
             return;
         }
         int end = title(canvas, head, table, "", head.right()) - canvas.size(12);
         id(canvas, new Canvas.Rect(head.x(), head.y(), end - head.x(), head.height()), table);
-        Optional<TableView> known = ClientDrops.table(mob, table);
+        Optional<TableView> known = ClientDrops.table(mob.key(), table);
         if (known.isEmpty()) {
             canvas.textIn(ScreenTexts.text("waiting"), body, StyleColor.LEATHER_NOTE);
             return;
