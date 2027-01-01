@@ -7,6 +7,7 @@ import com.drehverschluss.lexiscope.client.InventoryButton;
 import com.drehverschluss.lexiscope.client.Keys;
 import com.drehverschluss.lexiscope.client.screen.CodexScreen;
 import com.drehverschluss.lexiscope.client.screen.OptionsScreen;
+import com.drehverschluss.lexiscope.client.screen.StyleScreen;
 import com.drehverschluss.lexiscope.client.style.Styles;
 import com.drehverschluss.lexiscope.network.MobRequest;
 import net.minecraft.client.Minecraft;
@@ -40,7 +41,7 @@ public class LexiscopeNeoForgeClient {
             GuiScaleOverride.restore(Minecraft.getInstance());
         });
         modContainer.registerConfig(ModConfig.Type.CLIENT, LexiscopeClientConfig.SPEC);
-        modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> new OptionsScreen(parent));
+        modContainer.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> Styles.canChoose() ? new StyleScreen(parent) : new OptionsScreen(parent));
         modEventBus.addListener(RegisterKeyMappingsEvent.class, event -> {
             Keys.OPEN.setKeyConflictContext(KeyConflictContext.IN_GAME);
             event.register(Keys.OPEN);

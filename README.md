@@ -10,7 +10,7 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue">
 </p>
 
-> **Work in progress.** Lexiscope is in early development. The screen works for bosses and for normal mobs, with lists, a model, strength, location, drops and your own progress. More looks and integrations with other mods are still missing. Everything marked as *planned* below describes where I am taking it, not what it does today.
+> **Work in progress.** Lexiscope is in early development. The screen works for bosses and for normal mobs, with lists, a model, strength, location, drops and your own progress. Integrations with other mods are still missing. Everything marked as *planned* below describes where I am taking it, not what it does today.
 
 Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game codex for every boss and mob. One screen shows how strong they are, where to find them, what they drop and how far you have come, and modded mobs show up on their own.
 
@@ -50,10 +50,11 @@ Press **N** or the button in the inventory to open the codex. Above the list you
 - **Mobs:** all other mobs by name, with a filter for hostile mobs, animals, water and special entries. Special entries stand for several mobs at once, like all elites of a mod. They come from data packs and have a counter of their own.
 - **Model:** turns slowly, or the way you drag it. It never enters the world, never ticks and makes no sound.
 - **Info:** health, armor and damage at your difficulty, how the boss fights, and where to find it. There are short tips for the four vanilla bosses, and a resource pack can add more.
-- **Drops of a mob:** everything it drops itself, with its chance and how many items you can make of it, and below it the lines of your pack. Small chances read like "1 in 12,500". If something depends on the place, a line says where you are.
+- **Drops of a mob:** everything it drops itself, with its chance and how many items you can make of it, and below it the lines of your pack. Items with the same name that only come one at a time share a line, like the twelve music discs of a creeper: "1 of 12", and a click shows them. Small chances read like "1 in 12,500". If something depends on the place, a line says where you are.
 - **Drops of a boss:** first what you only get from this boss, with its chance and how many items you can make of it. Blocks that turn into ingots and back count as well. A click shows these items. A pack can add lines like "Upgrade crystal" with a chance for the whole group, then a click shows all items that can come, with filters. Everyday drops come last. Every item has its real hover text from the game.
 - **Loot tables:** operators and players in creative mode get a small button with a chest. It shows which loot table everything comes from, with ids, weights, chances and mistakes. A click on an id copies it. The server never sends this to anybody else.
 - **Your progress:** kills, deaths and how much health the boss had left in your best attempt.
+- **Four styles:** Original (wood, leather and parchment), Hudscope (dark stone and copper), Vanilla (gray like the containers of Minecraft) and Ashen (inspired by the resource pack Ashen 16x). They only change the picture and the colors, everything stays at its place. The small button with the palette next to the model opens the choice, a right click on it takes the next one. Resource packs can add more.
 
 Arrow keys walk through the list. Esc goes back to the list if something else is open there, otherwise Esc, N or the inventory key close the screen. It opens with the boss you looked at last.
 
@@ -80,21 +81,19 @@ By default everything is there right away. If you prefer to discover it, switch 
 
 What is hidden shows as "???" with the number of kills it needs, and the server doesn't even send it. Real drops never change. In creative mode, and for operators with the view of loot tables, everything is open. Bosses are not affected.
 
-Planned building blocks:
-
-- **Styles** (*planned*): four built-in looks for the screen.
-
 <!-- Later: structures as a third section, map button, quests. Will be described once they are settled. -->
 
 ## Configuration
 
-In the game: **Mods, Lexiscope, Config**. There you can move the button in the inventory (with a small preview), switch it off, or reset it. Everything is valid right away.
+In the game: **Mods, Lexiscope, Config**. The first page has the styles with a small picture of each. "More settings" leads to the button in the inventory: move it (with a small preview), switch it off, or reset it. Everything is valid right away.
 
 The same values are in `config/lexiscope-client.toml`, so modpacks can ship them:
 
 | Option | Default | Meaning |
 |---|---|---|
 | `screen.autoScale` | `true` | Lower the GUI scale while Lexiscope is open if it doesn't fit into the window |
+| `screen.style` | `lexiscope:original` | The style: `lexiscope:original`, `lexiscope:hudscope`, `lexiscope:vanilla`, `lexiscope:ashen` or one of a resource pack. If it is missing, the original one is used and the value stays |
+| `screen.showStyleButton` | `true` | Show the small button for the styles on the screen |
 | `inventoryButton.show` | `true` | Show the button in the normal inventory |
 | `inventoryButton.x`, `y` | `126`, `61` | Its place, from the upper left corner of the inventory window. Negative numbers put it beside the window, it never leaves the screen |
 | `inventoryButton.creativeX`, `creativeY` | `140`, `19` | The same for the inventory tab in creative mode |
@@ -157,7 +156,26 @@ The field `quests` is already read and checked, but nothing uses it yet (*planne
 | "How to fight it" | language key `lexiscope.fight.<namespace>.<mob>`, for example `lexiscope.fight.minecraft.wither` |
 | Names of structures and dimensions | `lexiscope.structure.<namespace>.<name>` or `structure.<namespace>.<name>`, `lexiscope.dimension.<namespace>.<name>` |
 | Pictures of the dimensions in the filter | `assets/<namespace>/lexiscope/dimension_icons.json`, for example `{ "minecraft:the_end": "minecraft:end_stone" }` |
-| Background, colors, fonts and places of the screen | `assets/lexiscope/lexiscope/styles/original.json`. A file only has to contain what is different |
+| Styles of the screen: background, colors, fonts and places | `assets/<namespace>/lexiscope/styles/<name>.json`, see below |
+
+**A style of your own** shows up in the choice on its own. This one is `assets/mypack/lexiscope/styles/night.json`:
+
+```json
+{
+  "name": "Night",
+  "description": "Dark blue buttons",
+  "order": 50,
+  "background": { "texture": "mypack:textures/gui/night.png", "width": 1440, "height": 810, "filter": "linear" },
+  "areas": { "numbers": [760, 66, 82, 344] },
+  "colors": { "button_fill": "#102030", "button_border": "#4060A0", "selected_fill": "#80B0FF" }
+}
+```
+
+- Whatever is missing or wrong comes from the original style, the log names what is wrong. All keys are in [`original.json`](common/src/main/resources/assets/lexiscope/lexiscope/styles/original.json). `name` and `description` can be translation keys.
+- The picture always fills 480 x 270 GUI pixels. `areas` (`[left, top, width, height]`) and `pedestal` (`[x, y]`, where the feet of the model stand) are counted in pixels of the picture. `"filter": "nearest"` keeps pixel art sharp, `"linear"` is for painted pictures.
+- Colors are `#RRGGBB` or `#AARRGGBB`. Text straight on the background (`panel_`, `leather_`, `page_`) and text in buttons have colors of their own, so a bright background works as well.
+- A file with the name of a built-in style, like `assets/lexiscope/lexiscope/styles/hudscope.json`, only changes what it contains.
+- A file that is broken is left out. If the chosen style is gone, the original one is used until it is back.
 
 **Lines for "Chance per kill":** Lexiscope has none of its own, they are up to your pack. One file per line in `data/<namespace>/lexiscope/drop_rows/`. The line shows for every boss or mob that rolls this table, and the chance comes from there, so you never write it twice.
 
@@ -243,7 +261,7 @@ The project uses the MultiLoader layout: shared code in `common`, loader-specifi
 
 | Module | Content |
 |---|---|
-| `common` | Shared code and all resources (language files, icon, tags and files for vanilla mobs). Compiles against vanilla Minecraft only, no loader classes. `data/` reads the files, `codex/` finds bosses and mobs, `strength/` calculates values, `places/` knows where to find them, `progress/` counts kills and fights, `learn/` watches real fights, `network/` has the packets, `server/` and `client/` keep what each side knows, `drops/` calculates drops and checks loot tables, `client/screen/` draws the screen, `client/ui/` has its parts that know nothing about bosses and mobs, `client/style/` reads how it looks, `platform/` holds the service interfaces for everything that differs between loaders |
+| `common` | Shared code and all resources (language files, icon, tags and files for vanilla mobs). Compiles against vanilla Minecraft only, no loader classes. `data/` reads the files, `codex/` finds bosses and mobs, `strength/` calculates values, `places/` knows where to find them, `progress/` counts kills and fights, `learn/` watches real fights, `network/` has the packets, `server/` and `client/` keep what each side knows, `drops/` calculates drops and checks loot tables, `client/screen/` draws the screen, `client/ui/` has its parts that know nothing about bosses and mobs, `client/style/` reads the styles, `platform/` holds the service interfaces for everything that differs between loaders |
 | `neoforge` | The `@Mod` entry points (`LexiscopeNeoForge`, `LexiscopeNeoForgeClient`), the NeoForge implementations of the services and `neoforge.mods.toml`. `src/gametest` has the fixed tests, they are never part of the jar |
 | `buildSrc` | Shared Gradle setup of the modules (`multiloader-common`, `multiloader-loader`) |
 
@@ -262,7 +280,7 @@ Requires Java 21. Gradle 9.2.1 (wrapper), ModDevGradle, NeoForge 21.1.
 
 ### Testing
 
-1. `./gradlew :neoforge:runGameTestServer` runs all fixed tests without a window (about 20 seconds). One of them lets every vanilla mob really appear 60 times and compares health, armor and damage with what Lexiscope shows. Another one rolls the loot table of every mob in all its sizes and colors 20,000 times and compares it with the calculated chances. `-Plexiscope.files=<folder>` also reads all boss files of Boss Checklist Additions in that folder.
+1. `./gradlew :neoforge:runGameTestServer` runs all fixed tests without a window (about 20 seconds). One of them lets every vanilla mob really appear 60 times and compares health, armor and damage with what Lexiscope shows. Another one rolls the loot table of every mob in all its sizes and colors 20,000 times and compares it with the calculated chances. The contrast of every text in all four styles is calculated as well, at the worst spot of the picture behind it. `-Plexiscope.files=<folder>` also reads all boss files of Boss Checklist Additions in that folder.
 2. `runServer` starts up to "Done", the log says how many bosses and mobs were found. Then try `/lexiscope list`.
 3. `runClient`: open a world and press N.
 
@@ -272,4 +290,5 @@ MIT, see [LICENSE](LICENSE).
 
 - The project is based on the [MultiLoader Template](https://github.com/jaredlll08/MultiLoader-Template) by Jared (CC0-1.0).
 - The screen uses the pixel font [Jersey](https://github.com/scfried/soft-type-jersey) by the Soft Type Project Authors, under the SIL Open Font License 1.1. I only adjusted the files so that every dot is exactly one pixel in the game. The license is in the jar (`licenses/Jersey-OFL.txt`).
+- The pictures of the styles are my own work, they belong to the ones of my mod [Gearscope](https://github.com/Drehverschluss/Gearscope). The painted parts (stone niche, the scroll of Ashen) were made with Dream Lab. The Ashen style is inspired by the resource pack Ashen 16x by Aim__Boot: only its colors and the way its containers are built served as a model, no file of it is used.
 - Bug reports and suggestions: [issue tracker](https://github.com/Drehverschluss/Lexiscope/issues).

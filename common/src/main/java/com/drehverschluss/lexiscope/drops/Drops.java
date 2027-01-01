@@ -28,8 +28,9 @@ public record Drops(List<Line> lines, List<Row> rows, List<Use> uses, Set<Resour
      * @param use where it comes from, a place in {@link Drops#uses}
      * @param why it does not come in a usual kill at this place, empty if it does or if nobody knows
      * @param variants only mobs of these sizes or colors have it, translation keys. Empty if all of them have it
+     * @param pool the same number for everything a kill gives at most one of, all equally likely and for the same reason. 0 for everything else
      */
-    public record Line(ItemStack item, Optional<Double> chance, Range amount, double average, boolean only, Recipes.Uses made, String note, int use, Optional<Why> why, List<String> variants) {}
+    public record Line(ItemStack item, Optional<Double> chance, Range amount, double average, boolean only, Recipes.Uses made, String note, int use, Optional<Why> why, List<String> variants, int pool) {}
 
     /**
      * @param id the file it is from

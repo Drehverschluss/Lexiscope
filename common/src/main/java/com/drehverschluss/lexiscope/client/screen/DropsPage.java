@@ -2,6 +2,7 @@ package com.drehverschluss.lexiscope.client.screen;
 
 import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.client.ClientDrops;
+import com.drehverschluss.lexiscope.client.DropGroups;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
@@ -116,7 +117,7 @@ final class DropsPage {
         if (lines.isEmpty()) return canvas.paragraph(ScreenTexts.text(mob, "drops.nothing"), body.x(), y, body.width(), canvas.text, StyleColor.PAGE_BODY) + canvas.size(12);
         // With rows below, they should be in sight. Nobody needs "+1 more" where the one would fit as well.
         int most = isAlone ? MOST_OWN : MOST_ABOVE;
-        return lines(drops, lines, lines.size() == most + 1 ? most + 1 : most, "own", y, false);
+        return lines(drops, lines, DropGroups.of(drops.lines(), lines).size() == most + 1 ? most + 1 : most, "own", y, false);
     }
 
     /** Only there if something would be different at another place. */
@@ -218,9 +219,10 @@ final class DropsPage {
     // ------------------------------------------------------------ lines
 
     private int lines(MobDrops drops, List<Integer> which, int most, String key, int y, boolean isQuiet) {
-        for (int i : which.subList(0, Math.min(most, which.size()))) y = line(drops.lines().get(i), i, y, isQuiet);
-        if (which.size() > most) {
-            String text = ScreenTexts.text("drops.more", which.size() - most), full = "more/" + key;
+        List<List<Integer>> groups = DropGroups.of(drops.lines(), which);
+        for (List<Integer> group : groups.subList(0, Math.min(most, groups.size()))) y = line(drops, group, y, isQuiet);
+        if (groups.size() > most) {
+            String text = ScreenTexts.text("drops.more", groups.subList(most, groups.size()).stream().mapToInt(List::size).sum()), full = "more/" + key;
             int height = canvas.size(30);
             Canvas.Rect place = new Canvas.Rect(body.x(), y, body.width(), height);
             back(place, host.open().equals(full), true);
@@ -253,12 +255,20 @@ final class DropsPage {
 
     /** Single items side by side below the model. */
     private ItemsPanel all(MobDrops drops, List<Integer> which, String key) {
-        List<DropItems.Entry> all = which.stream().map(i -> drops.lines().get(i)).map(line -> new DropItems.Entry(line.item(), line.chance(), 0)).toList();
-        Optional<ItemsPanel.Content> content = Optional.of(new ItemsPanel.Content(all, List.of()));
-        return new ItemsPanel("more/" + key, ScreenTexts.text("drops." + key), "", this::chance, () -> content);
+        return items(drops, which, "more/" + key, ScreenTexts.text("drops." + key), "");
     }
 
-    private int line(MobDrops.Line line, int index, int y, boolean isQuiet) {
+    private ItemsPanel items(MobDrops drops, List<Integer> which, String key, String title, String note) {
+        List<DropItems.Entry> all = which.stream().map(i -> drops.lines().get(i)).map(line -> new DropItems.Entry(line.item(), line.chance(), 0)).toList();
+        Optional<ItemsPanel.Content> content = Optional.of(new ItemsPanel.Content(all, List.of()));
+        return new ItemsPanel(key, title, note, this::chance, () -> content);
+    }
+
+    /** @param group more than one for items with the same name of which only one comes */
+    private int line(MobDrops drops, List<Integer> group, int y, boolean isQuiet) {
+        int index = group.getFirst(), count = group.size();
+        MobDrops.Line line = drops.lines().get(index);
+        String name = count > 1 ? line.item().getHoverName().getString() : Panel.name(line.item()), oneOf = count > 1 ? ScreenTexts.text("drops.one_of", count) : "";
         Optional<LootView.Use> use = tables.filter(view -> index < view.lines().size()).map(view -> view.uses().get(view.lines().get(index)));
         boolean isElsewhere = line.why().filter(why -> why.kind().isPlace).isPresent();
         String variants = line.variants().stream().map(ScreenTexts::words).collect(Collectors.joining(", "));
@@ -268,12 +278,15 @@ final class DropsPage {
         boolean isOther = use.isPresent() && tables.get().lines().get(index) > 0;
         String source = isOther ? use.get().table().isEmpty() ? use.get().from() : use.get().table() : "";
         String key = "line/" + index, amount = line.max() > 1 ? "×" + (line.min() == line.max() ? line.min() : line.min() + "–" + line.max()) : "";
-        String value = isElsewhere ? ScreenTexts.text("drops.not_here") : line.chance().map(this::chance).orElse("–");
+        String value = isElsewhere ? ScreenTexts.text("drops.not_here") : line.chance().map(chance -> chance(Math.min(1, chance * count))).orElse("–");
         boolean all = host.showsTables(), hasUses = mob.boss() ? line.only() : line.makes() > 0 || line.trims();
         Runnable click = use.isPresent() ? () -> host.toggle(table(key, use.get().table(), from(use.get())))
+                : count > 1 ? () -> host.toggle(items(drops, group, key, name, note.isEmpty() ? oneOf : oneOf + ", " + note))
                 : hasUses ? () -> host.toggle(new UsesPanel(key, line.item(), line.trims(), () -> ClientDrops.items(mob.key(), What.MADE, index, all))) : null;
-        return entry(new Entry(key, line.item(), true, Panel.name(line.item()), amount, line.makes() > 0 ? ScreenTexts.text("drops.makes", line.makes()) : "", value, source.isEmpty() ? note : source,
-                !source.isEmpty(), use.isPresent() && isOther && use.get().problems() > 0, canvas.size(isQuiet ? 33 : 38), isQuiet, isElsewhere, line.why().map(DropsPage::names).orElse(List.of()), click), y);
+        List<Component> hover = new ArrayList<>(line.why().map(DropsPage::names).orElse(List.of()));
+        if (count > 1 && use.isEmpty()) hover.add(Component.translatable("lexiscope.screen.drops.row.hover"));
+        return entry(new Entry(key, line.item(), count == 1, name, amount, count > 1 ? oneOf : line.makes() > 0 ? ScreenTexts.text("drops.makes", line.makes()) : "", value, source.isEmpty() ? note : source,
+                !source.isEmpty(), use.isPresent() && isOther && use.get().problems() > 0, canvas.size(isQuiet ? 33 : 38), isQuiet, isElsewhere, hover, click), y);
     }
 
     /** Normal mobs have much smaller chances than bosses. */

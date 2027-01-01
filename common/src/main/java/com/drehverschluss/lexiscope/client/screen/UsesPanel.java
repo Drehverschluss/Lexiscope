@@ -44,7 +44,7 @@ final class UsesPanel extends Panel {
             canvas.box(place, StyleColor.GRID_FILL, StyleColor.GRID_BORDER);
             int dot = canvas.itemDot(), icon = 16 * dot, pad = canvas.size(10);
             canvas.item(made.get(i), new Canvas.Rect(place.x() + pad, place.y(), icon, height), dot);
-            canvas.linesIn(name(made.get(i)), new Canvas.Rect(place.x() + 2 * pad + icon, place.y(), width - 3 * pad - icon, height), 2, StyleColor.LEATHER_TEXT);
+            canvas.linesIn(name(made.get(i)), new Canvas.Rect(place.x() + 2 * pad + icon, place.y(), width - 3 * pad - icon, height), 2, StyleColor.GRID_TEXT);
             canvas.tip(place, made.get(i));
         }
         String gives = known.stream().flatMap(one -> one.gives().stream()).map(one -> one.getCount() + " " + name(one)).collect(Collectors.joining(", "));

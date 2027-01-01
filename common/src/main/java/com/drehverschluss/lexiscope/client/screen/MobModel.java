@@ -50,8 +50,10 @@ final class MobModel {
 
     private final Map<EntityType<?>, Optional<LivingEntity>> mobs = new HashMap<>();
     /** Own buffers: whatever a broken model leaves behind is thrown away with them. */
-    private ByteBufferBuilder memory = new ByteBufferBuilder(1536);
-    private MultiBufferSource.BufferSource buffers = MultiBufferSource.immediate(memory);
+    /** Null while the screen is closed. */
+    @Nullable
+    private ByteBufferBuilder memory;
+    private MultiBufferSource.BufferSource buffers;
     @Nullable
     private EntityType<?> shown;
     private float angle;
@@ -62,7 +64,8 @@ final class MobModel {
     }
 
     void close() {
-        memory.close();
+        if (memory != null) memory.close();
+        memory = null;
     }
 
     void turn(double pixels) {
@@ -72,6 +75,8 @@ final class MobModel {
 
     void draw(Canvas canvas, EntityType<?> type, Model file) {
         long now = Util.getMillis();
+        // The same screen can come back, for example after the choice of a style.
+        if (memory == null) buffers = MultiBufferSource.immediate(memory = new ByteBufferBuilder(1536));
         if (shown != type) {
             shown = type;
             angle = START;
@@ -88,9 +93,7 @@ final class MobModel {
             } catch (Exception | LinkageError | StackOverflowError | AssertionError e) {
                 broken(type, e);
                 mobs.put(type, Optional.empty());
-                memory.close();
-                memory = new ByteBufferBuilder(1536);
-                buffers = MultiBufferSource.immediate(memory);
+                close();
             } finally {
                 canvas.unclip();
             }

@@ -30,7 +30,7 @@ public final class TestMod {
 
     public TestMod(IEventBus modBus) {
         DeferredRegister<EntityType<?>> types = DeferredRegister.create(Registries.ENTITY_TYPE, ID), others = DeferredRegister.create(Registries.ENTITY_TYPE, OTHER_NAMESPACE);
-        for (String name : List.of("tagged", "only_mini", "filed", "refused", "plain")) add(types, name, Plain::new);
+        for (String name : List.of("tagged", "only_mini", "filed", "refused", "plain", "picks")) add(types, name, Plain::new);
         for (String letter : List.of("a", "b", "c", "d", "e")) add(types, "five_" + letter, Five::new);
         for (String letter : List.of("a", "b", "c", "d", "e", "f")) add(types, "six_" + letter, Six::new);
         add(types, "broken", Broken::new);

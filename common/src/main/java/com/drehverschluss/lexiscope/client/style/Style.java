@@ -21,17 +21,25 @@ import net.minecraft.resources.ResourceLocation;
  * How the screen looks, read from {@code assets/<namespace>/lexiscope/styles/<name>.json}. The technique is the one of Gearscope, and so is the picture:
  * it always fills 480 x 270 GUI pixels, whatever its own size is.
  *
- * @param name a translation key or plain text
+ * @param name a translation key or plain text, and so is the description
  * @param order place in a selection, lower first
  * @param fonts for GUI scale 1, 2, 3 and so on. Larger scales than the last one use a smaller entry with every dot doubled
  * @param linear painted pictures look best with linear filtering, pixel art without
  */
-public record Style(ResourceLocation id, Component name, int order, ResourceLocation background, int width, int height, boolean linear,
+public record Style(ResourceLocation id, Component name, Component description, int order, ResourceLocation background, int width, int height, boolean linear,
         int[] colors, Box[] areas, int pedestalX, int pedestalY, List<Fonts> fonts) {
-    private static final Set<String> KEYS = Set.of("name", "order", "background", "areas", "pedestal", "fonts", "colors");
+    private static final Set<String> KEYS = Set.of("name", "description", "order", "background", "areas", "pedestal", "fonts", "colors");
 
     /** In pixels of the background picture. */
-    public record Box(int x, int y, int width, int height) {}
+    public record Box(int x, int y, int width, int height) {
+        private Box times(double factor) {
+            return factor == 1 ? this : new Box(round(x * factor), round(y * factor), round(width * factor), round(height * factor));
+        }
+    }
+
+    private static int round(double value) {
+        return (int) Math.round(value);
+    }
 
     /**
      * A font in one size.
@@ -76,7 +84,10 @@ public record Style(ResourceLocation id, Component name, int order, ResourceLoca
     private record Reading(ResourceLocation id, @Nullable Style base, Predicate<ResourceLocation> exists) {
         Style read(JsonObject file) {
             unknown(file, KEYS, "");
-            String name = value(file, "name", "a text", one -> one.isJsonPrimitive() ? one.getAsString() : null, base == null ? null : id.toString());
+            // Another file for the same style only changes some of it.
+            boolean isSame = base != null && base.id.equals(id);
+            Component name = value(file, "name", "a text", Reading::words, isSame ? base.name : base == null ? null : Component.literal(id.toString()));
+            Component description = value(file, "description", "a text", Reading::words, isSame ? base.description : Component.empty());
             JsonObject picture = object(file, "background");
             unknown(picture, Set.of("texture", "width", "height", "filter"), "background.");
             ResourceLocation texture = value(picture, "texture", "a texture that exists", this::texture, base == null ? null : base.background);
@@ -87,13 +98,15 @@ public record Style(ResourceLocation id, Component name, int order, ResourceLoca
             JsonObject places = object(file, "areas"), paint = object(file, "colors");
             unknown(places, Set.copyOf(Stream.of(StyleArea.values()).map(StyleArea::key).toList()), "areas.");
             unknown(paint, Set.copyOf(Stream.of(StyleColor.values()).map(StyleColor::key).toList()), "colors.");
+            // Places of the other picture, in the pixels of this one
+            double factor = base == null ? 1 : width / (double) base.width;
             Box[] areas = new Box[StyleArea.values().length];
-            for (StyleArea area : StyleArea.values()) areas[area.ordinal()] = value(places, area.key(), "[left, top, width, height]", Reading::box, base == null ? null : base.area(area));
+            for (StyleArea area : StyleArea.values()) areas[area.ordinal()] = value(places, area.key(), "[left, top, width, height]", Reading::box, base == null ? null : base.area(area).times(factor));
             int[] colors = new int[StyleColor.values().length];
             for (StyleColor color : StyleColor.values()) colors[color.ordinal()] = value(paint, color.key(), "\"#RRGGBB\" or \"#AARRGGBB\"", Reading::color, base == null ? null : base.color(color));
-            int[] pedestal = value(file, "pedestal", "[x, y]", one -> numbers(one, 2), base == null ? null : new int[] {base.pedestalX, base.pedestalY});
-            int order = value(file, "order", "a whole number", one -> whole(one, Integer.MIN_VALUE), 1000);
-            return new Style(id, Component.translatableWithFallback(name, name), order, texture, width, height, linear, colors, areas, pedestal[0], pedestal[1], fonts(object(file, "fonts")));
+            int[] pedestal = value(file, "pedestal", "[x, y]", one -> numbers(one, 2), base == null ? null : new int[] {round(base.pedestalX * factor), round(base.pedestalY * factor)});
+            int order = value(file, "order", "a whole number", one -> whole(one, Integer.MIN_VALUE), isSame ? base.order : 1000);
+            return new Style(id, name, description, order, texture, width, height, linear, colors, areas, pedestal[0], pedestal[1], fonts(object(file, "fonts")));
         }
 
         /** Every GUI scale on its own, and in there text and heading. A file can also add larger scales. */
@@ -149,6 +162,11 @@ public record Style(ResourceLocation id, Component name, int order, ResourceLoca
         private ResourceLocation texture(JsonElement element) {
             ResourceLocation texture = element.isJsonPrimitive() ? ResourceLocation.tryParse(element.getAsString()) : null;
             return texture != null && exists.test(texture) ? texture : null;
+        }
+
+        @Nullable
+        private static Component words(JsonElement element) {
+            return element.isJsonPrimitive() ? Component.translatableWithFallback(element.getAsString(), element.getAsString()) : null;
         }
 
         @Nullable

@@ -1,5 +1,6 @@
 package com.drehverschluss.lexiscope.test;
 
+import com.drehverschluss.lexiscope.client.DropGroups;
 import com.drehverschluss.lexiscope.client.ItemNames;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
@@ -24,6 +25,7 @@ import com.drehverschluss.lexiscope.network.TableView;
 import com.drehverschluss.lexiscope.server.CodexServer;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -70,6 +72,7 @@ final class DropTests {
         TestList.add("drops_rows_and_sources", DropTests::rows);
         TestList.add("drops_only_here_and_what_is_made_of_it", DropTests::only);
         TestList.add("drops_loot_modifier", DropTests::modifier);
+        TestList.add("drops_one_of_several_with_the_same_name", DropTests::groups);
         TestList.add("drops_files_broken_ones_only_lose_themselves", helper -> files());
         TestList.add("drops_tables_and_problems", DropTests::tables);
         TestList.add("drops_check_finds_every_mistake", DropTests::check);
@@ -236,6 +239,24 @@ final class DropTests {
         equal(use.origin(), LootOrigin.MODIFIER, "origin");
         equal(use.from(), "lexiscope_tests:loot_modifiers/added.json", "file of the modifier");
         that(drops(helper, "plain").lines().stream().noneMatch(line -> line.item().is(Items.ECHO_SHARD)), "only for the table it names");
+    }
+
+    /** The names of the items that share a line, lines with a single item are left out. */
+    private static List<List<String>> groups(Drops drops) {
+        List<MobDrops.Line> lines = MobDrops.of(0, false, drops, Steps.EVERYTHING, Optional.empty()).getFirst().lines();
+        return DropGroups.of(lines, IntStream.range(0, lines.size()).boxed().toList()).stream().filter(group -> group.size() > 1)
+                .map(group -> group.stream().map(i -> BuiltInRegistries.ITEM.getKey(lines.get(i).item().getItem()).getPath().replace("music_disc_", "")).sorted().toList()).sorted(Comparator.comparing(Object::toString)).toList();
+    }
+
+    private static void groups(GameTestHelper helper) {
+        List<List<String>> creeper = groups(drops(helper, "minecraft:creeper"));
+        equal(creeper.size(), 1, "the records of a creeper are one line " + creeper);
+        equal(creeper.getFirst().size(), 12, "with all of them " + creeper);
+        // Not in there: another weight, a pool that is rolled twice, pools of their own, a record that also comes from elsewhere, and the paper with its own name
+        equal(groups(drops(helper, "picks")), List.of(List.of("11", "otherside"), List.of("13", "cat"), List.of("mellohi", "strad")), "only what really comes one at a time with the same chance");
+        List<String> others = new ArrayList<>();
+        for (CodexMob mob : TestList.codex(helper).mobs()) if (!mob.id().getNamespace().equals(TestMod.ID) && !mob.id().getPath().equals("creeper") && !groups(book(helper).of(mob).orElseThrow()).isEmpty()) others.add(mob.id() + " " + groups(book(helper).of(mob).orElseThrow()));
+        TestMod.LOG.info("Drops: other mobs with lines for several items: {}", others);
     }
 
     private static void files() {

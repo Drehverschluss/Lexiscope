@@ -28,8 +28,10 @@ import com.drehverschluss.lexiscope.data.MobEntry.Model;
 import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.CodexList.Line;
 import com.drehverschluss.lexiscope.network.MobDetails;
+import com.drehverschluss.lexiscope.platform.ClientServices;
 import com.drehverschluss.lexiscope.progress.MobProgress;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -54,6 +56,7 @@ import net.minecraft.world.item.Items;
 /** The codex: the lists of bosses and mobs, the model, and the page about the selected one. It has the size and the place of Gearscope, see {@link GuiScaleOverride}. */
 public final class CodexScreen extends Screen implements DropsPage.Host {
     private static final Model PLAIN = new Model(1, List.of(0F, 0F), 0);
+    private static final ResourceLocation STYLE_ICON = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/style_button.png");
     /** Milliseconds: details that are missing or not complete yet are asked for again, and until then nothing flickers. */
     private static final long ASK_AGAIN = 1000, PATIENCE = 400, COPIED = 1200;
 
@@ -107,7 +110,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     private long copied;
     private Drag drag = Drag.NONE;
     private List<Canvas.Spot> spots = List.of();
-    private Canvas.Rect searchPlace = new Canvas.Rect(0, 0, 0, 0), modelPlace = searchPlace, listPlace = searchPlace, pagePlace = searchPlace;
+    private Canvas.Rect searchPlace = new Canvas.Rect(0, 0, 0, 0), modelPlace = searchPlace, listPlace = searchPlace, pagePlace = searchPlace, stylePlace = searchPlace;
 
     public CodexScreen() {
         super(Component.translatable("lexiscope.screen.title"));
@@ -134,7 +137,8 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         Canvas.forgetTexts();
         width = minecraft.getWindow().getGuiScaledWidth();
         height = minecraft.getWindow().getGuiScaledHeight();
-        if (search == null) {
+        boolean isFirst = search == null;
+        if (isFirst) {
             shelf = shelves.get(memory().section());
             search = new SearchField(font, Component.translatable("lexiscope.screen.search"));
             search.setResponder(text -> {
@@ -146,10 +150,12 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         slots = new SlotPainter(minecraft, minecraft.player);
         // Only at GUI scale 1 a letter needs so much of the screen that three columns would cut nearly every name.
         Canvas canvas = canvas(null, 0, 0);
+        int before = columns;
         columns = canvas.area(StyleArea.LIST).width() >= 3 * 14 * canvas.text.capitals() ? 3 : 2;
         receive();
         filter();
-        showSelected();
+        // Back from the choice of a style, or after another size of the window, the list is where it was.
+        if (isFirst || columns != before) showSelected();
     }
 
     /** The game would put the cursor into the search field. */
@@ -279,6 +285,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         minecraft.getTextureManager().getTexture(style.background()).setFilter(style.linear(), false);
         graphics.blit(style.background(), canvas.left, canvas.top, Canvas.WIDTH, Canvas.HEIGHT, 0, 0, style.width(), style.height(), style.width(), style.height());
         graphics.drawManaged(() -> draw(canvas));
+        styleIcon(canvas);
         spots = canvas.spots;
         if (drag != Drag.NONE) return;
         List<Component> tip = Util.getMillis() - copied < COPIED ? List.of(Component.translatable("lexiscope.screen.tables.copied")) : canvas.tip();
@@ -290,6 +297,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         canvas.begin();
         modelPlace = canvas.area(StyleArea.MODEL);
         pagePlace = canvas.area(StyleArea.PAGE);
+        styleButton(canvas);
         if (ClientCodex.state() != ClientCodex.State.READY) message(canvas);
         else {
             filterButtons(canvas);
@@ -305,6 +313,28 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
             }
         }
         canvas.end();
+    }
+
+    private void styleButton(Canvas canvas) {
+        stylePlace = ClientServices.CLIENT.styleButton() && Styles.canChoose() ? canvas.area(StyleArea.STYLE_BUTTON) : new Canvas.Rect(0, 0, 0, 0);
+        if (stylePlace.width() == 0) return;
+        canvas.buttonBox(stylePlace, false);
+        canvas.spot(stylePlace, () -> minecraft.setScreen(new StyleScreen(this)));
+        canvas.tip(stylePlace, List.of(Component.translatable("lexiscope.screen.style", canvas.style.name()), Component.translatable("lexiscope.screen.style.click").withStyle(ChatFormatting.GRAY), Component.translatable("lexiscope.screen.style.right_click").withStyle(ChatFormatting.GRAY)));
+    }
+
+    /** A picture would lie below all boxes if it was drawn together with them. */
+    private void styleIcon(Canvas canvas) {
+        if (stylePlace.width() == 0) return;
+        float pad = 2F * canvas.line, size = (stylePlace.width() - 2 * pad) / 32;
+        minecraft.getTextureManager().getTexture(STYLE_ICON).setFilter(true, false);
+        RenderSystem.enableBlend();
+        canvas.begin();
+        canvas.graphics.pose().translate(stylePlace.x() + pad, stylePlace.y() + pad, 0);
+        canvas.graphics.pose().scale(size, size, 1);
+        canvas.graphics.blit(STYLE_ICON, 0, 0, 0, 0, 32, 32, 32, 32);
+        canvas.end();
+        RenderSystem.disableBlend();
     }
 
     /** Instead of everything else. */
@@ -601,16 +631,25 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         }
         setFocused(null);
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT && stylePlace.has(x, y)) {
+            click();
+            Styles.chooseNext();
+            return true;
+        }
         if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
         for (Canvas.Spot spot : spots) {
             if (!spot.place().has(x, y)) continue;
-            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1));
+            click();
             spot.action().run();
             return true;
         }
         drag = selected == null ? Drag.NONE : panel != null && panel.scroller.has(x, y) ? Drag.PANEL : panel == null && shelf.list.scroller.has(x, y) ? Drag.LIST : page.has(x, y) ? Drag.PAGE : modelPlace.has(x, y) ? Drag.MODEL : Drag.NONE;
         dragBar(y);
         return drag != Drag.NONE;
+    }
+
+    private void click() {
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1));
     }
 
     @Override

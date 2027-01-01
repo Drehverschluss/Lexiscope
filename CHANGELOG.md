@@ -12,7 +12,8 @@
 - A screen for bosses, opened with N or a button in the inventory: a list with search and filters, a turning 3D model, strength, where to find the boss, how to fight it, and your kills, deaths and best attempt. It has its own small pixel font that is sharp at every GUI scale, and it lowers the scale for as long as it is open if the window is too small.
 - Short tips for the four vanilla bosses. Resource packs can add texts for others.
 - The button in the inventory can be moved or switched off in the game, with a preview, or in `config/lexiscope-client.toml`.
-- Style files and icons for dimensions, so resource packs can change how the screen looks.
+- Four styles for the screen: Original, Hudscope, Vanilla and Ashen. Switched with a small button on the screen or in the settings, valid right away, and the button can be hidden. Resource packs can change them or add their own.
+- Icons for dimensions that resource packs can change.
 - Counts the progress of every player in the world: kills, deaths, and for bosses victories and the best attempt. Everybody who has hurt a boss gets the victory, also through a companion. Existing worlds start with the statistics of Minecraft.
 - Recognizes a boss by its boss bar in a fight, for the whole world from then on.
 - Notices when another mod makes a mob stronger or weaker when it appears, and adjusts the values after the meeting.
@@ -23,6 +24,7 @@
 - `/lexiscope check` looks for mistakes in the drops of all bosses and writes them into a file.
 - A second list for all normal mobs, with a filter for hostile mobs, animals, water and special entries. It remembers its filter, search, place and selected entry, and the screen opens with the list you used last.
 - Drops of normal mobs for the place you are in. What doesn't drop there stays in gray, with the reason, like "Only in The Nether". Other known conditions are written out as well, like "If a skeleton kills it".
+- Items with the same name that only come one at a time share a line, like the music discs of a creeper.
 - Drops that depend on the size or color of a mob: slimes, magma cubes and sheep.
 - Special entries that stand for several mobs, with a counter of their own, from data packs.
 - Rules in data packs for loot that a script or mod gives to all hostile mobs, with chances for different sources and places.

@@ -14,6 +14,29 @@ public class NeoForgeClientHelper implements IClientHelper {
     @Override
     public void setAutoScale(boolean on) {
         LexiscopeClientConfig.AUTO_SCALE.set(on);
+        LexiscopeClientConfig.SPEC.save();
+    }
+
+    @Override
+    public String style() {
+        return LexiscopeClientConfig.STYLE.get();
+    }
+
+    @Override
+    public void setStyle(String id) {
+        LexiscopeClientConfig.STYLE.set(id);
+        LexiscopeClientConfig.SPEC.save();
+    }
+
+    @Override
+    public boolean styleButton() {
+        return LexiscopeClientConfig.SHOW_STYLE_BUTTON.get();
+    }
+
+    @Override
+    public void setStyleButton(boolean on) {
+        LexiscopeClientConfig.SHOW_STYLE_BUTTON.set(on);
+        LexiscopeClientConfig.SPEC.save();
     }
 
     @Override
@@ -24,6 +47,7 @@ public class NeoForgeClientHelper implements IClientHelper {
     @Override
     public void setInventoryButton(boolean on) {
         LexiscopeClientConfig.SHOW_BUTTON.set(on);
+        LexiscopeClientConfig.SPEC.save();
     }
 
     @Override
@@ -40,10 +64,6 @@ public class NeoForgeClientHelper implements IClientHelper {
     public void setButton(boolean creative, int x, int y) {
         (creative ? LexiscopeClientConfig.CREATIVE_X : LexiscopeClientConfig.BUTTON_X).set(x);
         (creative ? LexiscopeClientConfig.CREATIVE_Y : LexiscopeClientConfig.BUTTON_Y).set(y);
-    }
-
-    @Override
-    public void saveConfig() {
         LexiscopeClientConfig.SPEC.save();
     }
 

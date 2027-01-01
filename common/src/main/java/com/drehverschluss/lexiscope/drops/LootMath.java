@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -105,9 +106,18 @@ final class LootMath {
         }
     }
 
+    /**
+     * One of several single items a pool gives at most one of.
+     *
+     * @param share how likely it is drawn in a roll, in billionths, or below 0 its weight if it can't be drawn. Only the same number is the same chance
+     */
+    record Pick(JsonObject pool, long share) {}
+
     /** What one roll of a table gives. */
     static final class Result {
         final Map<Target, Amount> amounts = new LinkedHashMap<>();
+        /** Only what comes from a single pool, and never more than one item of it. */
+        final Map<Target, Pick> picks = new HashMap<>();
         /** Only possible under a condition that is not met in a usual kill here. */
         final Map<Target, Why> sometimes = new LinkedHashMap<>();
 
@@ -119,13 +129,26 @@ final class LootMath {
             amounts.merge(target, amount, Amount::and);
         }
 
+        private Set<Target> targets() {
+            Set<Target> all = new LinkedHashSet<>(amounts.keySet());
+            all.addAll(sometimes.keySet());
+            return all;
+        }
+
         void add(Result other) {
+            Set<Target> known = targets();
+            for (Target target : other.targets()) {
+                // From two places, so it can also come together with the others.
+                if (known.contains(target)) picks.remove(target);
+                else if (other.picks.containsKey(target)) picks.put(target, other.picks.get(target));
+            }
             other.amounts.forEach(this::add);
             other.sometimes.forEach(this::never);
         }
 
         Result after(Chance chance) {
             Result result = new Result();
+            result.picks.putAll(picks);
             if (chance.isNever()) amounts.keySet().forEach(target -> result.never(target, chance.why));
             else amounts.forEach((target, amount) -> result.amounts.put(target, amount.after(chance)));
             sometimes.forEach((target, why) -> {
@@ -208,9 +231,14 @@ final class LootMath {
         Result roll = new Result();
         Map<Target, double[]> chances = new LinkedHashMap<>();
         Map<Target, Boolean> exact = new HashMap<>();
+        boolean isOnce = math.rolls.exact && math.rolls.chances.length <= 2;
+        Set<Target> seen = new HashSet<>();
         for (int i = 0; i < math.leaves.size(); i++) {
             double drawn = math.drawn[i];
-            Result given = leaf(math.leaves.get(i), functions);
+            Leaf leaf = math.leaves.get(i);
+            Result given = leaf(leaf, functions);
+            Pick own = leaf.item != null || type(leaf.entry, "type").equals("item") ? new Pick(pool, Math.round(drawn * 1e9)) : null;
+            if (isOnce) given.targets().forEach(target -> pick(roll, seen, target, own == null ? given.picks.get(target) : own));
             given.sometimes.forEach(roll::never);
             given.amounts.forEach((target, amount) -> {
                 double[] sum = chances.computeIfAbsent(target, key -> new double[amount.chances.length]);
@@ -228,9 +256,27 @@ final class LootMath {
         math.never.forEach(one -> {
             Set<Target> targets = new LinkedHashSet<>();
             mentioned(one.entry, targets, 0);
-            targets.forEach(target -> roll.never(target, one.why));
+            Pick own = isSingle(one.entry) ? new Pick(pool, -weight(one.entry)) : null;
+            for (Target target : targets) {
+                roll.never(target, one.why);
+                if (isOnce) pick(roll, seen, target, own);
+            }
         });
         return roll.after(math.condition);
+    }
+
+    private static void pick(Result roll, Set<Target> seen, Target target, @Nullable Pick pick) {
+        if (!seen.add(target)) roll.picks.remove(target);
+        else if (pick != null) roll.picks.put(target, pick);
+    }
+
+    /** Does an entry give one item at a time. A tag that is not expanded gives all of them. */
+    private static boolean isSingle(JsonObject entry) {
+        return type(entry, "type").equals("item") || type(entry, "type").equals("tag") && entry.has("expand") && entry.get("expand").getAsBoolean();
+    }
+
+    private static int weight(JsonObject entry) {
+        return Math.max(0, entry.has("weight") ? entry.get("weight").getAsInt() : 1);
     }
 
     /** An entry that can't be drawn. */
@@ -321,8 +367,8 @@ final class LootMath {
                     return done;
                 }
                 default -> {
-                    int weight = Math.max(0, entry.has("weight") ? entry.get("weight").getAsInt() : 1);
-                    if (!type.equals("tag") || !entry.has("expand") || !entry.get("expand").getAsBoolean()) return List.of(new Scene(1, true, List.of(new Leaf(entry, null, weight))));
+                    int weight = weight(entry);
+                    if (!type.equals("tag") || !isSingle(entry)) return List.of(new Scene(1, true, List.of(new Leaf(entry, null, weight))));
                     return List.of(new Scene(1, true, LootTables.tag(text(entry, "name")).stream().map(item -> new Leaf(entry, item, weight)).toList()));
                 }
             }

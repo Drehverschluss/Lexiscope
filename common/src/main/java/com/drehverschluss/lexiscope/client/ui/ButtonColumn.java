@@ -18,11 +18,11 @@ public final class ButtonColumn {
     private int first, count;
     private Canvas.Rect area = new Canvas.Rect(0, 0, 0, 0);
 
-    /** @param width of the buttons @param tallest no button is taller, more buttons get smaller */
-    public void draw(Canvas canvas, Canvas.Rect area, String head, List<Button> buttons, int width, int tallest) {
+    /** @param most how wide the buttons are if the area is not narrower @param tallest no button is taller, more buttons get smaller */
+    public void draw(Canvas canvas, Canvas.Rect area, String head, List<Button> buttons, int most, int tallest) {
         this.area = area;
         count = buttons.size();
-        int middle = area.x() + area.width() / 2, from = area.y() + canvas.size(23);
+        int width = Math.min(most, area.width()), middle = area.x() + area.width() / 2, from = area.y() + canvas.size(23);
         canvas.textMiddle(canvas.fit(head, area.width(), canvas.text), middle, from - canvas.text.capitals() - canvas.size(5), canvas.text, StyleColor.PANEL_HEAD);
         int gap = canvas.size(4), shown = Math.min(count, MOST);
         by(0);

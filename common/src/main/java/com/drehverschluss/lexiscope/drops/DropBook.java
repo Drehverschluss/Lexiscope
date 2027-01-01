@@ -292,7 +292,9 @@ public final class DropBook {
                 if (item.isEmpty()) continue;
                 Target target = new Target(null, Kind.of(new ItemStack(item.get())));
                 double[] amount = Chances.between((int) Math.round(drop.count().min()), (int) Math.round(drop.count().max()));
-                all.add(target, new Amount(Chances.either(drop.chance(), amount, Chances.NOTHING), true));
+                Result one = new Result();
+                one.add(target, new Amount(Chances.either(drop.chance(), amount, Chances.NOTHING), true));
+                all.add(one);
                 first.putIfAbsent(target, use(new Drops.Use(Optional.empty(), Optional.of((double) drop.chance()), LootOrigin.EXTRA, extraFrom.get(i))));
                 drop.note().ifPresent(note -> notes.put(target, note));
             }
@@ -318,19 +320,34 @@ public final class DropBook {
             return new Together(Optional.of(one), Optional.empty(), who.size() == results.size() ? List.of() : List.copyOf(who));
         }
 
+        /** What has to be the same for items that only come one at a time. */
+        private record Pool(LootMath.Pick pick, Optional<Double> chance, Optional<Range> amount, Optional<Why> why, List<String> variants, String note) {}
+
+        /** Null if it can come together with others. */
+        @Nullable
+        private static LootMath.Pick pick(List<Result> results, Target target) {
+            List<LootMath.Pick> all = new ArrayList<>();
+            for (Result result : results) if (result.amounts.containsKey(target) || result.sometimes.containsKey(target)) all.add(result.picks.get(target));
+            return all.stream().distinct().count() == 1 ? all.getFirst() : null;
+        }
+
         private List<Drops.Line> lines(List<Result> results, Set<ResourceLocation> reached) {
             Set<ResourceLocation> exclusive = exclusive(mob, reached, parts);
             Predicate<Item> elsewhere = item -> !exclusive.containsAll(tables.with(item)) || !Set.of(mob.type()).containsAll(extras.getOrDefault(item, Set.of()));
             List<Drops.Line> lines = new ArrayList<>();
+            Map<Pool, Integer> pools = new HashMap<>();
             for (Target target : targets(results)) {
                 if (target.row() != null || target.kind() == null) continue;
                 Together all = together(results, target);
                 if (all.amount.isEmpty() && all.why.isEmpty()) continue;
                 Item item = target.kind().item();
                 boolean only = !elsewhere.test(item) && !recipes.canBeMade(item, elsewhere);
+                LootMath.Pick pick = pick(results, target);
+                Pool same = new Pool(pick, chance(all.amount).map(chance -> Math.round(chance * 1e9) / 1e9), all.amount.map(one -> Chances.amount(one.chances())), all.why, all.variants, notes.getOrDefault(target, ""));
+                int pool = pick == null ? 0 : pools.computeIfAbsent(same, key -> pools.size() + 1);
                 // For a normal mob everything can be worth a look, a boss only shows what is special about it.
                 lines.add(new Drops.Line(target.kind().stack(), chance(all.amount), all.amount.map(one -> Chances.amount(one.chances())).orElse(Range.of(1)), all.amount.map(one -> Chances.average(one.chances())).orElse(0.0), only,
-                        only || !mob.isBoss() ? recipes.of(item) : Recipes.Uses.NONE, notes.getOrDefault(target, ""), first.getOrDefault(target, 0), all.why, all.variants));
+                        only || !mob.isBoss() ? recipes.of(item) : Recipes.Uses.NONE, notes.getOrDefault(target, ""), first.getOrDefault(target, 0), all.why, all.variants, pool));
             }
             List<String> labels = bodies.stream().map(Variants::label).toList();
             lines.sort(Comparator.comparing((Drops.Line line) -> mob.isBoss() && !line.only()).thenComparing(line -> line.why().isPresent()).thenComparing(line -> -line.chance().orElse(-1.0))

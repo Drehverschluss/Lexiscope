@@ -14,7 +14,9 @@ public enum StyleArea {
     HEADER,
     LIST,
     /** The scroll on the right. */
-    PAGE;
+    PAGE,
+    /** The small button for choosing a style. */
+    STYLE_BUTTON;
 
     public String key() {
         return name().toLowerCase(Locale.ROOT);

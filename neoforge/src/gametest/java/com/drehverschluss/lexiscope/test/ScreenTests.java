@@ -42,6 +42,7 @@ final class ScreenTests {
         TestList.add("screen_places", helper -> places());
         TestList.add("screen_numbers", helper -> numbers());
         TestList.add("screen_style_file_is_complete", helper -> style());
+        StyleTests.register();
         TestList.add("screen_list_with_level_and_model", ScreenTests::wire);
     }
 
@@ -155,7 +156,7 @@ final class ScreenTests {
     }
 
     private static void style() {
-        Style style = Styles.active(); // throws if something is missing in the file
+        Style style = Styles.builtIn(Styles.ORIGINAL); // throws if something is missing in the file
         for (StyleArea area : StyleArea.values()) {
             Style.Box box = style.area(area);
             that(box.x() >= 0 && box.y() >= 0 && box.x() + box.width() <= style.width() && box.y() + box.height() <= style.height(), area + " is inside of the picture");

@@ -2,12 +2,14 @@ package com.drehverschluss.lexiscope;
 
 import com.drehverschluss.lexiscope.client.InventoryButton;
 import com.drehverschluss.lexiscope.client.screen.OptionsScreen;
+import com.drehverschluss.lexiscope.client.style.Styles;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** {@code config/lexiscope-client.toml}. */
 public final class LexiscopeClientConfig {
     public static final ModConfigSpec SPEC;
-    public static final ModConfigSpec.BooleanValue AUTO_SCALE, SHOW_BUTTON;
+    public static final ModConfigSpec.BooleanValue AUTO_SCALE, SHOW_STYLE_BUTTON, SHOW_BUTTON;
+    public static final ModConfigSpec.ConfigValue<String> STYLE;
     public static final ModConfigSpec.IntValue BUTTON_X, BUTTON_Y, CREATIVE_X, CREATIVE_Y;
 
     static {
@@ -15,6 +17,9 @@ public final class LexiscopeClientConfig {
         builder.comment("The Lexiscope screen").push("screen");
         AUTO_SCALE = builder.comment("Temporarily lower the GUI scale while Lexiscope is open if the screen does not fit the window",
                 "at the current scale (the saved GUI scale option is never changed)").define("autoScale", true);
+        STYLE = builder.comment("How the screen looks: lexiscope:original, lexiscope:hudscope, lexiscope:vanilla, lexiscope:ashen, or a style of a resource pack.",
+                "If there is no such style, the original one is used and this value stays. Easier to choose in the game, with a small picture of each.").define("style", Styles.ORIGINAL.toString());
+        SHOW_STYLE_BUTTON = builder.comment("Show the small button on the screen that opens the choice of styles").define("showStyleButton", true);
         builder.pop();
         builder.comment("The button that opens Lexiscope from the normal inventory. All of this can also be changed in the game: Mods, Lexiscope, Config.",
                 "x and y are counted in GUI pixels from the upper left corner of the inventory window, so the button moves along when the recipe book opens.",

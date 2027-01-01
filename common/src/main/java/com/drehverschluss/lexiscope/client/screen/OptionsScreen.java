@@ -115,9 +115,4 @@ public final class OptionsScreen extends Screen {
     public void onClose() {
         minecraft.setScreen(parent);
     }
-
-    @Override
-    public void removed() {
-        config.saveConfig();
-    }
 }

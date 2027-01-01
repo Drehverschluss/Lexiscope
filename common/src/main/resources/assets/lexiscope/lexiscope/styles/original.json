@@ -1,5 +1,6 @@
 {
   "name": "lexiscope.style.original",
+  "description": "lexiscope.style.original.description",
   "order": 10,
   "background": {
     "texture": "lexiscope:textures/gui/background.png",
@@ -13,7 +14,8 @@
     "numbers": [756, 66, 82, 344],
     "header": [100, 480, 712, 34],
     "list": [100, 524, 726, 201],
-    "page": [958, 88, 368, 622]
+    "page": [958, 88, 368, 622],
+    "style_button": [692, 48, 36, 36]
   },
   "pedestal": [453, 372],
   "fonts": {
@@ -67,6 +69,7 @@
     "grid_fill": "#1D1613",
     "grid_border": "#5A4424",
     "grid_hover_fill": "#6E5226",
+    "grid_text": "#EAD9B4",
     "leather_text": "#EAD9B4",
     "leather_id": "#7FD6C8",
     "leather_line": "#5A4424",
@@ -78,15 +81,15 @@
     "problem_id": "#9FF0C0",
     "page_text": "#2C1D10",
     "page_body": "#3F2D18",
-    "page_note": "#5E4629",
-    "page_faint": "#786650",
+    "page_note": "#4E3920",
+    "page_faint": "#64533E",
     "page_fade": "#73DCC9AB",
-    "page_tier": "#6D1FB0",
+    "page_tier": "#55158E",
     "page_line": "#B99B6B",
     "page_selected_fill": "#CFB585",
     "page_hover_fill": "#D8C39A",
-    "page_id": "#115048",
-    "page_id_bad": "#9C1F12",
+    "page_id": "#0C443C",
+    "page_id_bad": "#74140A",
     "page_scrollbar_track": "#CDB993",
     "page_scrollbar_thumb": "#6E4A2A",
     "tab_fill": "#D9C69C",

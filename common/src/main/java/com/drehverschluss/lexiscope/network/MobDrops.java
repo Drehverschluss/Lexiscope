@@ -42,8 +42,9 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
      * @param note a translation key or plain text
      * @param why it does not come in a usual kill here
      * @param variants only these sizes or colors have it, translation keys
+     * @param pool the same number for everything a kill gives at most one of, all equally likely. 0 for everything else
      */
-    public record Line(ItemStack item, Optional<Double> chance, int min, int max, boolean only, int makes, boolean trims, String note, Optional<Why> why, List<String> variants) {}
+    public record Line(ItemStack item, Optional<Double> chance, int min, int max, boolean only, int makes, boolean trims, String note, Optional<Why> why, List<String> variants, int pool) {}
 
     /**
      * @param kinds how many different items can come
@@ -66,7 +67,7 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
 
     /** @param open whatever the player may not know yet is not in the packet */
     public static List<MobDrops> of(int mob, boolean all, Drops drops, int open, Optional<Here.View> here) {
-        List<Line> lines = open < Steps.OWN_DROPS ? List.of() : drops.lines().stream().map(line -> new Line(line.item(), line.chance(), (int) line.amount().min(), (int) line.amount().max(), line.only(), line.made().items().size(), line.made().trims(), line.note(), line.why(), line.variants())).toList();
+        List<Line> lines = open < Steps.OWN_DROPS ? List.of() : drops.lines().stream().map(line -> new Line(line.item(), line.chance(), (int) line.amount().min(), (int) line.amount().max(), line.only(), line.made().items().size(), line.made().trims(), line.note(), line.why(), line.variants(), line.pool())).toList();
         List<Row> rows = new ArrayList<>();
         // A row whose table is missing has nothing to say to players. The numbers of the rows stay the ones on the server.
         for (Drops.Row row : drops.rows()) if (rows.size() < MOST_ROWS) rows.add(open < Row.part(row) ? Row.hidden(Row.part(row))
@@ -114,6 +115,7 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
             to.writeUtf(line.note);
             to.writeOptional(line.why, Why.STREAM_CODEC);
             to.writeCollection(line.variants, FriendlyByteBuf::writeUtf);
+            to.writeVarInt(line.pool);
         }
         to.writeVarInt(rows.size());
         for (Row row : rows) {
@@ -140,7 +142,7 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
             ItemStack item = ItemStack.OPTIONAL_STREAM_CODEC.decode(from);
             Optional<Double> chance = chance(from);
             int min = from.readVarInt(), max = from.readVarInt(), flags = from.readByte();
-            lines.add(new Line(item, chance, min, max, (flags & 1) != 0, from.readVarInt(), (flags & 2) != 0, from.readUtf(), from.readOptional(Why.STREAM_CODEC), List.copyOf(from.readList(FriendlyByteBuf::readUtf))));
+            lines.add(new Line(item, chance, min, max, (flags & 1) != 0, from.readVarInt(), (flags & 2) != 0, from.readUtf(), from.readOptional(Why.STREAM_CODEC), List.copyOf(from.readList(FriendlyByteBuf::readUtf)), from.readVarInt()));
         }
         List<Row> rows = new ArrayList<>();
         for (int left = from.readVarInt(); left > 0; left--) rows.add(new Row(from.readUtf(), ItemStack.OPTIONAL_STREAM_CODEC.decode(from), from.readUtf(), chance(from), from.readVarInt(), from.readVarInt(), from.readVarInt(),
