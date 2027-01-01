@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,14 +23,37 @@ import net.minecraft.resources.ResourceLocation;
  *
  * @param name a translation key or plain text
  * @param order place in a selection, lower first
+ * @param fonts for GUI scale 1, 2, 3 and so on. Larger scales than the last one use a smaller entry with every dot doubled
  * @param linear painted pictures look best with linear filtering, pixel art without
  */
 public record Style(ResourceLocation id, Component name, int order, ResourceLocation background, int width, int height, boolean linear,
-        int[] colors, Box[] areas, int pedestalX, int pedestalY) {
-    private static final Set<String> KEYS = Set.of("name", "order", "background", "areas", "pedestal", "colors");
+        int[] colors, Box[] areas, int pedestalX, int pedestalY, List<Fonts> fonts) {
+    private static final Set<String> KEYS = Set.of("name", "order", "background", "areas", "pedestal", "fonts", "colors");
 
     /** In pixels of the background picture. */
     public record Box(int x, int y, int width, int height) {}
+
+    /**
+     * A font in one size.
+     *
+     * @param font a font of the game, {@code assets/<namespace>/font/<name>.json}
+     * @param capitals the height of capital letters in pixels of the window
+     * @param pixels pixels of the window for one unit of the font. A letter is sharp if its dots are whole pixels then
+     */
+    public record Letters(ResourceLocation font, int capitals, int pixels) {
+        private Letters times(int factor) {
+            return factor == 1 ? this : new Letters(font, capitals * factor, pixels * factor);
+        }
+    }
+
+    public record Fonts(Letters text, Letters heading) {}
+
+    /** The fonts for a GUI scale. */
+    public Fonts fonts(int scale) {
+        int factor = (scale + fonts.size() - 1) / fonts.size();
+        Fonts base = fonts.get(scale / factor - 1);
+        return new Fonts(base.text.times(factor), base.heading.times(factor));
+    }
 
     public int color(StyleColor color) {
         return colors[color.ordinal()];
@@ -69,7 +93,32 @@ public record Style(ResourceLocation id, Component name, int order, ResourceLoca
             for (StyleColor color : StyleColor.values()) colors[color.ordinal()] = value(paint, color.key(), "\"#RRGGBB\" or \"#AARRGGBB\"", Reading::color, base == null ? null : base.color(color));
             int[] pedestal = value(file, "pedestal", "[x, y]", one -> numbers(one, 2), base == null ? null : new int[] {base.pedestalX, base.pedestalY});
             int order = value(file, "order", "a whole number", one -> whole(one, Integer.MIN_VALUE), 1000);
-            return new Style(id, Component.translatableWithFallback(name, name), order, texture, width, height, linear, colors, areas, pedestal[0], pedestal[1]);
+            return new Style(id, Component.translatableWithFallback(name, name), order, texture, width, height, linear, colors, areas, pedestal[0], pedestal[1], fonts(object(file, "fonts")));
+        }
+
+        /** Every GUI scale on its own, and in there text and heading. A file can also add larger scales. */
+        private List<Fonts> fonts(JsonObject file) {
+            List<Fonts> fonts = new ArrayList<>();
+            for (int scale = 1; file.has(String.valueOf(scale)) || base != null && scale <= base.fonts.size(); scale++) {
+                JsonObject one = object(file, String.valueOf(scale));
+                unknown(one, Set.of("text", "heading"), "fonts." + scale + ".");
+                Fonts other = base != null && scale <= base.fonts.size() ? base.fonts.get(scale - 1) : null;
+                fonts.add(new Fonts(letters(one, "text", other == null ? null : other.text), letters(one, "heading", other == null ? null : other.heading)));
+            }
+            Set<String> known = new HashSet<>();
+            for (int scale = 1; scale <= fonts.size(); scale++) known.add(String.valueOf(scale));
+            unknown(file, known, "fonts.");
+            if (fonts.isEmpty()) throw new IllegalArgumentException("Lexiscope: the style " + id + " has no fonts");
+            return List.copyOf(fonts);
+        }
+
+        private Letters letters(JsonObject from, String key, @Nullable Letters otherwise) {
+            return value(from, key, "{\"font\", \"capitals\", \"pixels\"}", element -> {
+                if (!(element instanceof JsonObject one)) return null;
+                ResourceLocation font = one.has("font") && one.get("font").isJsonPrimitive() ? ResourceLocation.tryParse(one.get("font").getAsString()) : null;
+                Integer capitals = one.has("capitals") ? whole(one.get("capitals"), 1) : null, pixels = one.has("pixels") ? whole(one.get("pixels"), 1) : null;
+                return font == null || capitals == null || pixels == null ? null : new Letters(font, capitals, pixels);
+            }, otherwise);
         }
 
         private <T> T value(JsonObject from, String key, String expected, Function<JsonElement, T> reader, @Nullable T otherwise) {

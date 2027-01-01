@@ -1,6 +1,7 @@
 package com.drehverschluss.lexiscope.client.screen;
 
 import com.drehverschluss.lexiscope.client.ScreenTexts;
+import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.Range;
@@ -24,14 +25,12 @@ final class InfoPage {
     private final Canvas.Rect body;
     private final Locale locale;
     private final Difficulty difficulty;
-    private final int small;
 
     InfoPage(Canvas canvas, Canvas.Rect body, Minecraft minecraft) {
         this.canvas = canvas;
         this.body = body;
         locale = ScreenTexts.locale(minecraft.getLanguageManager().getSelected());
         difficulty = minecraft.level == null ? Difficulty.NORMAL : minecraft.level.getDifficulty();
-        small = canvas.small;
     }
 
     /**
@@ -40,23 +39,23 @@ final class InfoPage {
      */
     int draw(Line boss, Optional<MobDetails> details, int y, boolean isLate) {
         if (details.isPresent()) {
-            y = strength(details.get().strength(), y) + canvas.size(14);
-            y = location(details.get().places(), y) + canvas.size(14);
-        } else if (isLate) y = canvas.paragraph(ScreenTexts.text("waiting"), body.x(), y, body.width(), small, StyleColor.PAGE_NOTE) + canvas.size(14);
+            y = strength(details.get().strength(), y) + canvas.size(12);
+            y = location(details.get().places(), y) + canvas.size(12);
+        } else if (isLate) y = canvas.paragraph(ScreenTexts.text("waiting"), body.x(), y, body.width(), canvas.text, StyleColor.PAGE_NOTE) + canvas.size(12);
         Optional<String> fight = ScreenTexts.fight(boss.type());
-        if (fight.isEmpty() || details.isEmpty() && !isLate) return y - canvas.size(14);
-        return canvas.paragraph(fight.get(), body.x(), head("fight", y), body.width(), small, StyleColor.PAGE_BODY);
+        if (fight.isEmpty() || details.isEmpty() && !isLate) return y - canvas.size(12);
+        return canvas.paragraph(fight.get(), body.x(), head("fight", y), body.width(), canvas.text, StyleColor.PAGE_BODY);
     }
 
     private int head(String key, int y) {
         String text = ScreenTexts.text(key);
-        int dot = canvas.largest(text, body.width(), canvas.medium);
-        canvas.text(text, body.x(), y, dot, StyleColor.PAGE_TEXT);
-        return y + Canvas.capitals(dot) + canvas.size(canvas.small < canvas.scale ? 17 : 10);
+        Style.Letters letters = canvas.largest(text, body.width());
+        canvas.text(text, body.x(), y, letters, StyleColor.PAGE_TEXT);
+        return y + letters.capitals() + canvas.size(16);
     }
 
     private int note(String text, List<Component> hover, int y) {
-        int end = canvas.paragraph(text, body.x(), y, body.width(), small, StyleColor.PAGE_NOTE);
+        int end = canvas.paragraph(text, body.x(), y, body.width(), canvas.text, StyleColor.PAGE_NOTE);
         hover(new Canvas.Rect(body.x(), y, body.width(), end - y), hover);
         return end;
     }
@@ -81,9 +80,9 @@ final class InfoPage {
         y = grid(values, y);
         // Does not depend on the columns above, it can be long.
         String kinds = ScreenTexts.attacks(strength.attackKinds()), name = ScreenTexts.text("combat");
-        canvas.text(name, body.x(), y, small, StyleColor.PAGE_NOTE);
-        int x = canvas.width(name, small) + 6 * small;
-        y = canvas.paragraph(kinds, body.x() + x, y, body.width() - x, small, StyleColor.PAGE_TEXT) + small;
+        canvas.text(name, body.x(), y, canvas.text, StyleColor.PAGE_NOTE);
+        int x = canvas.width(name, canvas.text) + canvas.size(10);
+        y = canvas.paragraph(kinds, body.x() + x, y, body.width() - x, canvas.text, StyleColor.PAGE_TEXT) + canvas.size(3);
         if (strength.perPlayer().isPresent()) {
             var more = strength.perPlayer().get();
             y = note(ScreenTexts.text("per_player", ScreenTexts.number(more.health(), locale), ScreenTexts.number(more.attack() * 100, locale), more.mostPlayers()), List.of(), y);
@@ -112,18 +111,18 @@ final class InfoPage {
 
     /** Two columns, or one if something does not fit. */
     private int grid(List<Value> values, int y) {
-        int gap = canvas.size(12), half = (body.width() - gap) / 2, space = 6 * small, line = canvas.line() + 3 * small;
+        int gap = canvas.size(12), half = (body.width() - gap) / 2, space = canvas.size(10), line = canvas.lineHeight(canvas.text) + canvas.size(3);
         int[] names = new int[2];
         int most = 0;
-        for (int i = 0; i < values.size(); i++) names[i % 2] = Math.max(names[i % 2], canvas.width(values.get(i).name, small));
-        for (int i = 0; i < values.size(); i++) most = Math.max(most, names[i % 2] + space + canvas.width(values.get(i).value, small) - small);
+        for (int i = 0; i < values.size(); i++) names[i % 2] = Math.max(names[i % 2], canvas.width(values.get(i).name, canvas.text));
+        for (int i = 0; i < values.size(); i++) most = Math.max(most, names[i % 2] + space + canvas.width(values.get(i).value, canvas.text) - canvas.line);
         int columns = most <= half ? 2 : 1, widest = Math.max(names[0], names[1]);
         for (int i = 0; i < values.size(); i++) {
             Value value = values.get(i);
             int column = i % columns, x = body.x() + column * (half + gap), top = y + i / columns * line;
-            canvas.text(value.name, x, top, small, StyleColor.PAGE_NOTE);
-            canvas.text(value.value, x + (columns == 2 ? names[column] : widest) + space, top, small, StyleColor.PAGE_TEXT);
-            hover(new Canvas.Rect(x, top - 2 * small, columns == 2 ? half : body.width(), line), value.hover);
+            canvas.text(value.name, x, top, canvas.text, StyleColor.PAGE_NOTE);
+            canvas.text(value.value, x + (columns == 2 ? names[column] : widest) + space, top, canvas.text, StyleColor.PAGE_TEXT);
+            hover(new Canvas.Rect(x, top - canvas.size(6), columns == 2 ? half : body.width(), line), value.hover);
         }
         return y + (values.size() + columns - 1) / columns * line;
     }
@@ -133,7 +132,7 @@ final class InfoPage {
     private int location(MobDetails.Places places, int y) {
         y = head("location", y);
         for (ScreenTexts.PlaceLine line : ScreenTexts.places(places)) {
-            int end = canvas.paragraph(line.text(), body.x(), y, body.width(), small, line.main() ? StyleColor.PAGE_TEXT : StyleColor.PAGE_NOTE) + small;
+            int end = canvas.paragraph(line.text(), body.x(), y, body.width(), canvas.text, line.main() ? StyleColor.PAGE_TEXT : StyleColor.PAGE_NOTE) + canvas.size(3);
             hover(new Canvas.Rect(body.x(), y, body.width(), end - y), line.hover().stream().<Component>map(Component::literal).toList());
             y = end;
         }

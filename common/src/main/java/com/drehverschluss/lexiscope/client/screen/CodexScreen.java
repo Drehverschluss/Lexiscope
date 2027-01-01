@@ -75,6 +75,7 @@ public final class CodexScreen extends Screen {
     /** Another resource pack can bring other models. */
     public static void resourcesChanged() {
         MobModel.forgetSizes();
+        Canvas.forgetTexts();
     }
 
     private ScreenMemory memory() {
@@ -87,6 +88,7 @@ public final class CodexScreen extends Screen {
     @Override
     protected void init() {
         GuiScaleOverride.apply(minecraft, Canvas.WIDTH, Canvas.HEIGHT);
+        Canvas.forgetTexts();
         width = minecraft.getWindow().getGuiScaledWidth();
         height = minecraft.getWindow().getGuiScaledHeight();
         if (search == null) {
@@ -94,7 +96,9 @@ public final class CodexScreen extends Screen {
             search.setResponder(text -> filter());
         }
         addWidget(search);
-        columns = Canvas.small(scale()) < scale() ? 3 : 2;
+        // Only at GUI scale 1 a letter needs so much of the screen that three columns would cut nearly every name.
+        Canvas canvas = canvas(null, 0, 0);
+        columns = canvas.area(StyleArea.LIST).width() >= 3 * 14 * canvas.text.capitals() ? 3 : 2;
         receive();
         showSelected();
     }
@@ -190,7 +194,7 @@ public final class CodexScreen extends Screen {
         renderTransparentBackground(graphics);
     }
 
-    private Canvas canvas(GuiGraphics graphics, double mouseX, double mouseY) {
+    private Canvas canvas(@Nullable GuiGraphics graphics, double mouseX, double mouseY) {
         return new Canvas(graphics, font, Styles.active(), scale(), (width - Canvas.WIDTH) / 2, (height - Canvas.HEIGHT) / 2, mouseX, mouseY);
     }
 
@@ -231,13 +235,13 @@ public final class CodexScreen extends Screen {
         boolean missing = ClientCodex.state() == ClientCodex.State.NOT_ON_SERVER;
         Canvas.Rect list = canvas.area(StyleArea.LIST), page = pagePlace;
         if (!missing) {
-            canvas.textIn(ScreenTexts.text("waiting"), list, canvas.small, StyleColor.LEATHER_NOTE);
+            canvas.textIn(ScreenTexts.text("waiting"), list, StyleColor.LEATHER_NOTE);
             return;
         }
-        canvas.textIn(ScreenTexts.text("no_server.list"), list, canvas.small, StyleColor.LEATHER_NOTE);
+        canvas.textIn(ScreenTexts.text("no_server.list"), list, StyleColor.LEATHER_NOTE);
         String head = ScreenTexts.text("no_server");
-        int y = canvas.paragraph(head, page.x(), page.y() + canvas.size(12), page.width(), canvas.largest(head, page.width(), canvas.large), StyleColor.PAGE_TEXT) + canvas.size(12);
-        for (String part : ScreenTexts.text("no_server.text").split("\n\n")) y = canvas.paragraph(part, page.x(), y, page.width(), canvas.small, StyleColor.PAGE_BODY) + canvas.size(12);
+        int y = canvas.paragraph(head, page.x(), page.y() + canvas.size(12), page.width(), canvas.largest(head, page.width()), StyleColor.PAGE_TEXT) + canvas.size(12);
+        for (String part : ScreenTexts.text("no_server.text").split("\n\n")) y = canvas.paragraph(part, page.x(), y, page.width(), canvas.text, StyleColor.PAGE_BODY) + canvas.size(12);
     }
 
     private void button(Canvas canvas, Canvas.Rect place, boolean isSelected, Runnable action) {
@@ -249,10 +253,9 @@ public final class CodexScreen extends Screen {
         Canvas.Rect area = filterPlace = canvas.area(StyleArea.FILTER);
         boolean tiers = BossList.hasTiers(bosses);
         int middle = area.x() + area.width() / 2;
-        String head = canvas.fit(ScreenTexts.text(tiers ? "filter.tier" : "filter.dimension"), area.width(), canvas.small);
-        // The letters are larger in comparison at GUI scale 2, then the buttons start a little lower.
-        int from = area.y() + Math.max(canvas.size(23), Canvas.capitals(canvas.small) + canvas.size(6));
-        canvas.textMiddle(head, middle, from - Canvas.capitals(canvas.small) - canvas.size(5), canvas.small, StyleColor.PANEL_HEAD);
+        String head = canvas.fit(ScreenTexts.text(tiers ? "filter.tier" : "filter.dimension"), area.width(), canvas.text);
+        int from = area.y() + canvas.size(23);
+        canvas.textMiddle(head, middle, from - canvas.text.capitals() - canvas.size(5), canvas.text, StyleColor.PANEL_HEAD);
 
         int gap = canvas.size(4), count = Math.min(choices.size(), MOST_CHOICES), width = canvas.size(78);
         firstChoice = Mth.clamp(firstChoice, 0, choices.size() - count);
@@ -270,16 +273,16 @@ public final class CodexScreen extends Screen {
             });
             StyleColor color = isSelected ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT;
             switch (one) {
-                case BossList.All all -> canvas.textIn(canvas.fit(ScreenTexts.text("filter.all"), width, canvas.small), place, canvas.small, color);
+                case BossList.All all -> canvas.textIn(canvas.fit(ScreenTexts.text("filter.all"), width, canvas.text), place, color);
                 case BossList.Tier(int tier) -> {
-                    canvas.textIn(tier > 0 ? String.valueOf(tier) : "–", place, canvas.small, color);
+                    canvas.textIn(tier > 0 ? String.valueOf(tier) : "–", place, color);
                     canvas.tip(place, List.of(tier > 0 ? Component.translatable("lexiscope.screen.tier", tier) : Component.translatable("lexiscope.screen.filter.no_tier")));
                 }
                 case BossList.Dimension(var id) -> {
                     String name = id.map(ScreenTexts::dimension).orElseGet(() -> ScreenTexts.text("filter.no_dimension"));
                     ItemStack icon = id.map(DimensionIcons::of).orElse(ItemStack.EMPTY);
-                    if (icon.isEmpty()) canvas.textIn(id.isEmpty() ? "?" : canvas.fit(name, width - 4 * canvas.small, canvas.small), place, canvas.small, color);
-                    else item(canvas, icon, place, Math.min(canvas.scale, (place.height() - 2 * canvas.small) / 16));
+                    if (icon.isEmpty()) canvas.textIn(id.isEmpty() ? "?" : canvas.fit(name, width - canvas.size(8), canvas.text), place, color);
+                    else item(canvas, icon, place, Math.min(canvas.scale, (place.height() - 2 * canvas.line) / 16));
                     canvas.tip(place, List.of(Component.literal(name)));
                 }
             }
@@ -297,30 +300,30 @@ public final class CodexScreen extends Screen {
 
     private void header(Canvas canvas) {
         Canvas.Rect area = canvas.area(StyleArea.HEADER);
-        int dot = canvas.small, gap = canvas.size(16);
+        int gap = canvas.size(16);
         String done = ScreenTexts.text("done", bosses.stream().filter(boss -> ClientCodex.kills(boss.type()) > 0).count(), bosses.size());
-        canvas.text(done, area.x(), area.y() + (area.height() - Canvas.capitals(dot)) / 2, dot, StyleColor.LEATHER_HEAD);
+        canvas.text(done, area.x(), area.y() + (area.height() - canvas.text.capitals()) / 2, canvas.text, StyleColor.LEATHER_HEAD);
 
         String only = ScreenTexts.text("only_undefeated");
-        int width = canvas.width(only, dot) + canvas.size(24);
+        int width = canvas.width(only, canvas.text) + canvas.size(24);
         Canvas.Rect place = new Canvas.Rect(area.right() - width, area.y(), width, area.height());
         button(canvas, place, onlyUndefeated, () -> {
             onlyUndefeated = !onlyUndefeated;
             filter();
             showSelected();
         });
-        canvas.textIn(only, place, dot, onlyUndefeated ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT);
+        canvas.textIn(only, place, onlyUndefeated ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT);
 
-        int room = place.x() - gap - area.x() - canvas.width(done, dot) - gap, wanted = Math.min(room, Math.max(canvas.size(200), canvas.width(ScreenTexts.text("search"), dot) + 8 * dot));
-        searchPlace = new Canvas.Rect(place.x() - gap - wanted, area.y(), wanted, area.height());
         String hint = ScreenTexts.text("search");
-        search.draw(canvas, searchPlace, canvas.width(hint, dot) <= wanted - 8 * dot ? hint : ScreenTexts.text("search.short"));
+        int pad = 2 * canvas.size(9), room = place.x() - 2 * gap - area.x() - canvas.width(done, canvas.text), wanted = Math.min(room, Math.max(canvas.size(200), canvas.width(hint, canvas.text) + pad));
+        searchPlace = new Canvas.Rect(place.x() - gap - wanted, area.y(), wanted, area.height());
+        search.draw(canvas, searchPlace, canvas.fits(hint, wanted - pad, canvas.text) ? hint : ScreenTexts.text("search.short"));
     }
 
     private void list(Canvas canvas) {
         Canvas.Rect area = listPlace = canvas.area(StyleArea.LIST);
         if (shown.isEmpty()) {
-            canvas.textIn(ScreenTexts.text(bosses.isEmpty() ? "list.empty" : "list.nothing"), area, canvas.small, StyleColor.LEATHER_NOTE);
+            canvas.textIn(ScreenTexts.text(bosses.isEmpty() ? "list.empty" : "list.nothing"), area, StyleColor.LEATHER_NOTE);
             return;
         }
         int bar = canvas.size(8), gapX = canvas.size(8), gapY = canvas.size(4);
@@ -336,31 +339,32 @@ public final class CodexScreen extends Screen {
     private void row(Canvas canvas, Line boss, Canvas.Rect place) {
         boolean isSelected = selected != null && boss.type() == selected.type();
         button(canvas, place, isSelected, () -> select(boss));
-        int dot = canvas.small, pad = canvas.size(8), x = place.x() + pad, right = place.right() - pad, y = place.y() + (place.height() - Canvas.capitals(dot)) / 2;
-        box(canvas, x, place.y() + (place.height() - 8 * dot) / 2, dot, isSelected, ClientCodex.kills(boss.type()) > 0);
-        x += 11 * dot;
+        int pad = canvas.size(9), box = canvas.size(16), x = place.x() + pad, right = place.right() - pad, y = place.y() + (place.height() - canvas.text.capitals()) / 2;
+        box(canvas, new Canvas.Rect(x, place.y() + (place.height() - box) / 2, box, box), isSelected, ClientCodex.kills(boss.type()) > 0);
+        x += box + canvas.size(7);
         if (boss.tier() > 0) {
             String tier = ScreenTexts.text("row.tier", boss.tier());
-            canvas.textRight(tier, right, y, dot, isSelected ? StyleColor.ROW_TIER_SELECTED : StyleColor.ROW_TIER);
-            right -= canvas.width(tier, dot) + 3 * dot;
+            canvas.textRight(tier, right, y, canvas.text, isSelected ? StyleColor.ROW_TIER_SELECTED : StyleColor.ROW_TIER);
+            right -= canvas.width(tier, canvas.text) + canvas.size(6);
         }
         if (memory().isNew(EntityType.getKey(boss.type()))) {
             String fresh = ScreenTexts.text("row.new");
-            canvas.textRight(fresh, right, y, dot, isSelected ? StyleColor.ROW_NEW_SELECTED : StyleColor.ROW_NEW);
-            right -= canvas.width(fresh, dot) + 2 * dot;
+            canvas.textRight(fresh, right, y, canvas.text, isSelected ? StyleColor.ROW_NEW_SELECTED : StyleColor.ROW_NEW);
+            right -= canvas.width(fresh, canvas.text) + canvas.size(6);
         }
-        String name = ScreenTexts.name(boss.type()), fitting = canvas.fit(name, right - x, dot);
-        canvas.text(fitting, x, y, dot, isSelected ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT);
+        String name = ScreenTexts.name(boss.type()), fitting = canvas.fit(name, right - x, canvas.text);
+        canvas.text(fitting, x, y, canvas.text, isSelected ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT);
         if (!fitting.equals(name)) canvas.tip(place, List.of(Component.literal(name), Component.literal(boss.modName()).withStyle(ChatFormatting.GRAY)));
     }
 
-    /** Eight dots wide, with a check mark for defeated bosses. It stays light on the selected row: a dark box looks like a mark there. */
-    private static void box(Canvas canvas, int x, int y, int dot, boolean isSelected, boolean isChecked) {
-        canvas.fill(x, y, 8 * dot, 8 * dot, isSelected ? StyleColor.BOX_BORDER_SELECTED : StyleColor.BOX_BORDER);
-        canvas.fill(x + dot, y + dot, 6 * dot, 6 * dot, isSelected ? StyleColor.BOX_FILL_SELECTED : StyleColor.BOX_FILL);
+    /** With a check mark for defeated bosses. It stays light on the selected row: a dark box looks like a mark there. */
+    private static void box(Canvas canvas, Canvas.Rect place, boolean isSelected, boolean isChecked) {
+        canvas.box(place, isSelected ? StyleColor.BOX_FILL_SELECTED : StyleColor.BOX_FILL, isSelected ? StyleColor.BOX_BORDER_SELECTED : StyleColor.BOX_BORDER);
         if (!isChecked) return;
-        int[] tops = {3, 4, 5, 4, 3, 2};
-        for (int i = 0; i < tops.length; i++) canvas.fill(x + (1 + i) * dot, y + tops[i] * dot, dot, 2 * dot, isSelected ? StyleColor.BOX_CHECK_SELECTED : StyleColor.BOX_CHECK);
+        // Down for a third of the way, then up
+        int pad = canvas.line + 1, length = place.width() - 2 * pad, turn = length / 3, thick = Math.max(2, place.width() / 5);
+        int lowest = place.y() + (place.height() + length - turn - thick) / 2;
+        for (int i = 0; i < length; i++) canvas.fill(place.x() + pad + i, lowest - Math.abs(i - turn), 1, thick, isSelected ? StyleColor.BOX_CHECK_SELECTED : StyleColor.BOX_CHECK);
     }
 
     private Optional<MobDetails> details() {
@@ -373,22 +377,21 @@ public final class CodexScreen extends Screen {
         boolean known = details().isPresent();
         var locale = ScreenTexts.locale(minecraft.getLanguageManager().getSelected());
         boolean tried = progress.best() < 1;
-        int room = area.width() + canvas.small; // the last column of a letter is empty
         List<Number> numbers = List.of(
                 new Number("kills", Items.IRON_SWORD, ScreenTexts.number(Math.max(ClientCodex.kills(selected.type()), progress.kills()), locale), "", List.of()),
                 new Number("deaths", Items.SKELETON_SKULL, known ? ScreenTexts.number(progress.deaths(), locale) : "", "", List.of()),
                 new Number("best", Items.GOLDEN_APPLE, !known ? "" : tried ? Math.max(1, Math.round(progress.best() * 100)) + "%" : "–", tried ? ScreenTexts.text("best.left") : "", List.of(Component.translatable("lexiscope.screen.best.long"), Component.translatable("lexiscope.screen.best.hover").withStyle(ChatFormatting.GRAY))));
-        // At GUI scale 2 the words are too wide for the bar, then pictures say the same.
-        boolean words = numbers.stream().allMatch(one -> canvas.width(ScreenTexts.text(one.key), canvas.small) <= room);
-        int step = area.height() / 3, middle = area.x() + area.width() / 2, head = words ? Canvas.capitals(canvas.small) : 16 * canvas.small, gap = 4 * canvas.small;
+        // At GUI scale 1 and in some languages the words are too wide for the bar, then pictures say the same.
+        boolean words = numbers.stream().allMatch(one -> canvas.fits(ScreenTexts.text(one.key), area.width(), canvas.text));
+        int step = area.height() / 3, middle = area.x() + area.width() / 2, head = words ? canvas.text.capitals() : 16 * canvas.line, gap = canvas.size(9);
         for (int i = 0; i < 3; i++) {
             Number one = numbers.get(i);
-            int dot = canvas.largest(one.value, area.width(), canvas.medium), y = area.y() + i * step + (step - head - 2 * gap - Canvas.capitals(canvas.medium) - Canvas.capitals(canvas.small)) / 2 + gap;
             Canvas.Rect place = new Canvas.Rect(area.x(), area.y() + i * step, area.width(), step);
-            if (words) canvas.textMiddle(ScreenTexts.text(one.key), middle, y, canvas.small, StyleColor.PANEL_HEAD);
-            else item(canvas, new ItemStack(one.icon), new Canvas.Rect(area.x(), y, area.width(), head), canvas.small);
-            canvas.textMiddle(one.value, middle, y + head + gap, dot, StyleColor.PANEL_TEXT);
-            if (canvas.width(one.note, canvas.small) <= room) canvas.textMiddle(one.note, middle, y + head + 2 * gap + Canvas.capitals(canvas.medium), canvas.small, StyleColor.PANEL_NOTE);
+            int y = place.y() + (step - head - 2 * gap - canvas.heading.capitals() - canvas.text.capitals()) / 2 + gap / 2;
+            if (words) canvas.textMiddle(ScreenTexts.text(one.key), middle, y, canvas.text, StyleColor.PANEL_HEAD);
+            else item(canvas, new ItemStack(one.icon), new Canvas.Rect(area.x(), y, area.width(), head), canvas.line);
+            canvas.textMiddle(one.value, middle, y + head + gap, canvas.largest(one.value, area.width()), StyleColor.PANEL_TEXT);
+            if (canvas.fits(one.note, area.width(), canvas.text)) canvas.textMiddle(one.note, middle, y + head + 2 * gap + canvas.heading.capitals(), canvas.text, StyleColor.PANEL_NOTE);
             List<Component> hover = new ArrayList<>(one.hover);
             if (!words && hover.isEmpty()) hover.add(Component.translatable("lexiscope.screen." + one.key));
             canvas.tip(place, hover);
@@ -403,25 +406,26 @@ public final class CodexScreen extends Screen {
     private void page(Canvas canvas) {
         Canvas.Rect area = pagePlace;
         String name = ScreenTexts.name(selected.type());
-        int dot = canvas.largest(name, area.width(), canvas.large), y = area.y() + canvas.size(6);
-        String fitting = canvas.fit(name, area.width(), dot);
-        canvas.text(fitting, area.x(), y + (Canvas.capitals(canvas.large) - Canvas.capitals(dot)) / 2, dot, StyleColor.PAGE_TEXT);
-        if (!fitting.equals(name)) canvas.tip(new Canvas.Rect(area.x(), y, area.width(), Canvas.capitals(canvas.large)), List.of(Component.literal(name)));
-        y += Canvas.capitals(canvas.large) + canvas.size(14);
+        Style.Letters letters = canvas.largest(name, area.width());
+        int y = area.y() + canvas.size(9), capitals = canvas.heading.capitals();
+        String fitting = canvas.fit(name, area.width(), letters);
+        canvas.text(fitting, area.x(), y + (capitals - letters.capitals()) / 2, letters, StyleColor.PAGE_TEXT);
+        if (!fitting.equals(name)) canvas.tip(new Canvas.Rect(area.x(), y, area.width(), capitals), List.of(Component.literal(name)));
+        y += capitals + canvas.size(15);
 
         String tier = selected.miniboss() ? selected.tier() > 0 ? ScreenTexts.text("miniboss.tier", selected.tier()) : ScreenTexts.text("miniboss") : selected.tier() > 0 ? ScreenTexts.text("tier", selected.tier()) : "";
-        canvas.textRight(tier, area.right(), y, canvas.small, StyleColor.PAGE_TIER);
-        int room = area.width() - (tier.isEmpty() ? 0 : canvas.width(tier, canvas.small) + 4 * canvas.small);
-        String mod = canvas.fit(selected.modName(), room, canvas.small);
-        canvas.text(mod, area.x(), y, canvas.small, StyleColor.PAGE_NOTE);
-        if (!mod.equals(selected.modName())) canvas.tip(new Canvas.Rect(area.x(), y, room, 8 * canvas.small), List.of(Component.literal(selected.modName())));
-        y += Canvas.capitals(canvas.small) + canvas.size(16);
+        canvas.textRight(tier, area.right(), y, canvas.text, StyleColor.PAGE_TIER);
+        int room = area.width() - (tier.isEmpty() ? 0 : canvas.width(tier, canvas.text) + canvas.size(8));
+        String mod = canvas.fit(selected.modName(), room, canvas.text);
+        canvas.text(mod, area.x(), y, canvas.text, StyleColor.PAGE_NOTE);
+        if (!mod.equals(selected.modName())) canvas.tip(new Canvas.Rect(area.x(), y, room, canvas.text.capitals()), List.of(Component.literal(selected.modName())));
+        y += canvas.text.capitals() + canvas.size(15);
 
         // The other tabs follow with what they show.
-        Canvas.Rect tab = new Canvas.Rect(area.x(), y, (area.width() - 2 * canvas.size(6)) / 3, canvas.size(44));
+        Canvas.Rect tab = new Canvas.Rect(area.x(), y, (area.width() - 2 * canvas.size(6)) / 3, canvas.size(41));
         canvas.box(tab, StyleColor.TAB_SELECTED_FILL, StyleColor.TAB_BORDER);
-        canvas.textIn(ScreenTexts.text("tab.info"), tab, canvas.small, StyleColor.TAB_SELECTED_TEXT);
-        y = tab.bottom() + canvas.size(14);
+        canvas.textIn(ScreenTexts.text("tab.info"), tab, StyleColor.TAB_SELECTED_TEXT);
+        y = tab.bottom() + canvas.size(21);
 
         Canvas.Rect body = new Canvas.Rect(area.x(), y, area.width(), area.bottom() - y);
         pageScroll = Mth.clamp(pageScroll, 0, pageMost);
@@ -450,7 +454,7 @@ public final class CodexScreen extends Screen {
         if (ClientCodex.state() == ClientCodex.State.READY && searchPlace.has(x, y)) {
             if (button == InputConstants.MOUSE_BUTTON_RIGHT) search.setValue("");
             setFocused(search);
-            search.click(searchPlace, x, Canvas.small(scale()));
+            search.click(canvas(null, mouseX, mouseY), searchPlace, x);
             return true;
         }
         setFocused(null);
@@ -496,7 +500,7 @@ public final class CodexScreen extends Screen {
         int x = pixelX(mouseX), y = pixelY(mouseY), by = (int) -Math.signum(scrollY);
         if (listPlace.has(x, y)) firstRow = Mth.clamp(firstRow + by, 0, mostRows());
         else if (filterPlace.has(x, y)) firstChoice = Mth.clamp(firstChoice + by, 0, Math.max(0, choices.size() - MOST_CHOICES));
-        else if (pagePlace.has(x, y)) pageScroll = Mth.clamp(pageScroll + by * 20 * Canvas.small(scale()), 0, pageMost);
+        else if (pagePlace.has(x, y)) pageScroll = Mth.clamp(pageScroll + by * 2 * canvas(null, mouseX, mouseY).lineHeight(Styles.active().fonts(scale()).text()), 0, pageMost);
         else return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         return true;
     }

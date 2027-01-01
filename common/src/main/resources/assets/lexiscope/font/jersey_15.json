@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "lexiscope:jersey_15.ttf",
+      "size": 13.5,
+      "oversample": 2.0
+    },
+    { "type": "reference", "id": "minecraft:default" }
+  ]
+}

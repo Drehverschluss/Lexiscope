@@ -1,12 +1,19 @@
 package com.drehverschluss.lexiscope.client.screen;
 
 import com.drehverschluss.lexiscope.client.style.StyleColor;
+import net.minecraft.Util;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** The text field of the game in the font size of the list. It thinks it lies in the corner of the screen, the screen draws it where it belongs and passes on the clicks. */
+/** The text field of the game, which knows all the keys, drawn with the font of the screen. It thinks it lies in the corner of the screen, the screen draws it where it belongs and passes on the clicks. */
 final class SearchField extends EditBox {
+    /** The first letter that is shown. Only more than 0 if the text is too long. */
+    private int from;
+    private long focused;
+
     SearchField(Font font, Component title) {
         super(font, 0, 0, 100, 9, title);
         setBordered(false);
@@ -14,22 +21,47 @@ final class SearchField extends EditBox {
     }
 
     void draw(Canvas canvas, Canvas.Rect place, String hint) {
-        int dot = canvas.small, x = place.x() + 4 * dot, y = place.y() + (place.height() - Canvas.capitals(dot)) / 2;
-        setWidth((place.width() - 8 * dot) / dot);
-        setTextColor(canvas.style.color(StyleColor.SEARCH_TEXT));
+        int pad = canvas.size(9), room = place.width() - 2 * pad, x = place.x() + pad, y = place.y() + (place.height() - canvas.text.capitals()) / 2;
         canvas.box(place, StyleColor.SEARCH_FILL, isFocused() ? StyleColor.SELECTED_BORDER : StyleColor.SEARCH_BORDER);
-        if (getValue().isEmpty() && !isFocused()) canvas.text(canvas.fit(hint, place.width() - 8 * dot, dot), x, y, dot, StyleColor.SEARCH_HINT);
-        canvas.graphics.pose().pushPose();
-        canvas.graphics.pose().translate(x, y, 0);
-        canvas.graphics.pose().scale(dot, dot, 1);
-        renderWidget(canvas.graphics, 0, 0, 0);
-        canvas.graphics.pose().popPose();
+        String text = getValue();
+        if (text.isEmpty() && !isFocused()) canvas.text(canvas.fit(hint, room, canvas.text), x, y, canvas.text, StyleColor.SEARCH_HINT);
+        int cursor = getCursorPosition();
+        from = Math.min(from, cursor);
+        while (canvas.width(text.substring(from, cursor), canvas.text) > room) from++;
+        while (from > 0 && canvas.width(text.substring(from - 1), canvas.text) <= room) from--; // something was deleted, there is room again
+        int to = text.length();
+        while (to > cursor && canvas.width(text.substring(from, to), canvas.text) > room) to--;
+
+        String marked = getHighlighted();
+        if (!marked.isEmpty()) {
+            boolean before = cursor >= marked.length() && text.startsWith(marked, cursor - marked.length());
+            int start = Math.max(from, before ? cursor - marked.length() : cursor), end = Math.min(to, before ? cursor : cursor + marked.length());
+            if (end > start) canvas.fill(x + canvas.width(text.substring(from, start), canvas.text), place.y() + 2 * canvas.line, canvas.width(text.substring(start, end), canvas.text), place.height() - 4 * canvas.line, StyleColor.SEARCH_MARKED);
+        }
+        canvas.text(text.substring(from, to), x, y, canvas.text, StyleColor.SEARCH_TEXT);
+        if (isFocused() && (Util.getMillis() - focused) / 300 % 2 == 0) {
+            canvas.fill(x + canvas.width(text.substring(from, cursor), canvas.text) - (cursor > from ? canvas.line : 0), y - 2 * canvas.line, canvas.line, canvas.text.capitals() + 4 * canvas.line, StyleColor.SEARCH_TEXT);
+        }
     }
 
     /** Puts the cursor where the mouse is. */
-    void click(Canvas.Rect place, int mouseX, int dot) {
-        onClick((mouseX - place.x()) / (double) dot - 4, 0);
+    void click(Canvas canvas, Canvas.Rect place, int mouseX) {
+        String text = getValue();
+        int at = Math.min(from, text.length()), x = mouseX - place.x() - canvas.size(9);
+        while (at < text.length() && canvas.width(text.substring(from, at + 1), canvas.text) - canvas.width(text.substring(at, at + 1), canvas.text) / 2 <= x) at++;
+        moveCursorTo(at, Screen.hasShiftDown());
     }
+
+    /** The cursor is visible at first. */
+    @Override
+    public void setFocused(boolean focused) {
+        super.setFocused(focused);
+        this.focused = Util.getMillis();
+    }
+
+    /** Only {@link #draw(Canvas, Canvas.Rect, String)} draws it. */
+    @Override
+    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {}
 
     /** Its place on the screen is not the real one. */
     @Override

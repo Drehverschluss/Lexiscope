@@ -221,10 +221,10 @@ final class MobModel {
 
     private static void placeholder(Canvas canvas, EntityType<?> type) {
         Canvas.Rect area = canvas.area(StyleArea.MODEL);
-        int width = area.width() * 2 / 3, height = 34 * canvas.small;
+        int width = area.width() * 2 / 3, line = canvas.lineHeight(canvas.text), height = 3 * line;
         Canvas.Rect box = new Canvas.Rect(area.x() + (area.width() - width) / 2, area.y() + (area.height() - height) / 2, width, height);
         canvas.box(box, StyleColor.NO_MODEL_FILL, StyleColor.NO_MODEL_BORDER);
-        List<String> lines = List.of(canvas.fit(ScreenTexts.name(type), width - 8 * canvas.small, canvas.small), ScreenTexts.text("model.broken"));
-        for (int i = 0; i < 2; i++) canvas.textMiddle(lines.get(i), box.x() + width / 2, box.y() + (7 + 13 * i) * canvas.small, canvas.small, StyleColor.NO_MODEL_TEXT);
+        List<String> lines = List.of(canvas.fit(ScreenTexts.name(type), width - canvas.size(16), canvas.text), ScreenTexts.text("model.broken"));
+        for (int i = 0; i < 2; i++) canvas.textMiddle(lines.get(i), box.x() + width / 2, box.y() + (height - line - canvas.text.capitals()) / 2 + i * line, canvas.text, StyleColor.NO_MODEL_TEXT);
     }
 }

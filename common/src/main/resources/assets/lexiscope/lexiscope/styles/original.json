@@ -16,6 +16,24 @@
     "page": [958, 88, 368, 622]
   },
   "pedestal": [453, 372],
+  "fonts": {
+    "1": {
+      "text": { "font": "minecraft:default", "capitals": 7, "pixels": 1 },
+      "heading": { "font": "lexiscope:jersey_10", "capitals": 10, "pixels": 2 }
+    },
+    "2": {
+      "text": { "font": "lexiscope:jersey_10", "capitals": 10, "pixels": 2 },
+      "heading": { "font": "lexiscope:jersey_15", "capitals": 15, "pixels": 2 }
+    },
+    "3": {
+      "text": { "font": "lexiscope:jersey_15", "capitals": 15, "pixels": 2 },
+      "heading": { "font": "lexiscope:jersey_20", "capitals": 20, "pixels": 3 }
+    },
+    "4": {
+      "text": { "font": "lexiscope:jersey_20", "capitals": 20, "pixels": 3 },
+      "heading": { "font": "lexiscope:jersey_25", "capitals": 25, "pixels": 4 }
+    }
+  },
   "colors": {
     "button_fill": "#241811",
     "button_border": "#6E5226",
@@ -33,6 +51,7 @@
     "search_border": "#9B7A3E",
     "search_text": "#F6E3B4",
     "search_hint": "#C9B68D",
+    "search_marked": "#7A5A26",
     "box_fill": "#1D1613",
     "box_border": "#8C7040",
     "box_check": "#7EE06A",

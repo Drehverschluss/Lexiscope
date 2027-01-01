@@ -154,6 +154,13 @@ final class ScreenTests {
             that(box.x() >= 0 && box.y() >= 0 && box.x() + box.width() <= style.width() && box.y() + box.height() <= style.height(), area + " is inside of the picture");
         }
         equal(style.color(StyleColor.SELECTED_FILL), 0xFFE0B65A, "color of the design");
+        for (int scale = 1; scale <= 4; scale++) for (Style.Letters letters : List.of(style.fonts(scale).text(), style.fonts(scale).heading())) {
+            String file = "/assets/" + letters.font().getNamespace() + "/font/" + letters.font().getPath();
+            that(letters.font().getNamespace().equals("minecraft") || Styles.class.getResource(file + ".json") != null && Styles.class.getResource(file + ".ttf") != null, "font file " + letters.font());
+            that(style.fonts(scale).heading().capitals() > style.fonts(scale).text().capitals(), "headings are larger at GUI scale " + scale);
+        }
+        equal(style.fonts(6), new Style.Fonts(new Style.Letters(id("lexiscope:jersey_15"), 30, 4), new Style.Letters(id("lexiscope:jersey_20"), 40, 6)), "GUI scale 6 is 3 with every dot doubled");
+        equal(style.fonts(5).text().capitals(), 20, "GUI scale 5 is 2 doubled, 3 would be too large");
         equal(style.width() * 270, style.height() * 480, "the picture has the shape of the screen");
     }
 

@@ -30,7 +30,7 @@ Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game
 - **Learns from real fights:** other mods can make a mob stronger at the moment it appears. When you fight it, Lexiscope compares the real mob with its calculation and remembers the ratio. Potion effects, enchantments and worn armor don't count. A boss is adjusted after one meeting, a normal mob only if three of them agree. With other mods or data packs the values are learned again.
 - **Where to find them:** first the files of data packs, then those of Lexiscope for vanilla mobs that appear by code, then the spawn lists of biomes and structures and the building parts of structures. If nobody knows where a boss lives, the structure it stands in at the first meeting is remembered for the whole world. The building parts are searched in the background and the result is kept until mods or data packs change, so neither the start nor the game has to wait.
 - **Your progress:** for a boss, everybody who has hurt it gets the victory, also through a companion. Deaths in a fight count even if you fall, and your best attempt is the smallest share of health the boss had left. For normal mobs every kill counts that the game credits to you, and existing worlds start with the statistics of Minecraft.
-- **Always fits:** the screen is 480 x 270 GUI pixels large. If that doesn't fit into your window, the GUI scale is lowered while it is open and goes back afterwards. The font gets smaller only in steps that fall on whole pixels, so it stays sharp at every GUI scale.
+- **Always fits:** the screen is 480 x 270 GUI pixels large. If that doesn't fit into your window, the GUI scale is lowered while it is open and goes back afterwards. It has its own pixel font, in a fitting size for every GUI scale, so the text stays small and sharp. Letters the font doesn't have, like Cyrillic or Chinese, come from the font of the game.
 - **Real drops** (*planned*): chances are read from the loot tables. No kills or drops are simulated.
 
 <!-- Technical details (drops) will be added later. -->
@@ -131,7 +131,7 @@ The fields `loot_tables`, `extra_drops`, `quests` and `accepted` are already rea
 | "How to fight it" | language key `lexiscope.fight.<namespace>.<mob>`, for example `lexiscope.fight.minecraft.wither` |
 | Names of structures and dimensions | `lexiscope.structure.<namespace>.<name>` or `structure.<namespace>.<name>`, `lexiscope.dimension.<namespace>.<name>` |
 | Pictures of the dimensions in the filter | `assets/<namespace>/lexiscope/dimension_icons.json`, for example `{ "minecraft:the_end": "minecraft:end_stone" }` |
-| Background, colors and places of the screen | `assets/lexiscope/lexiscope/styles/original.json`. A file only has to contain what is different |
+| Background, colors, fonts and places of the screen | `assets/lexiscope/lexiscope/styles/original.json`. A file only has to contain what is different |
 
 ## Mod compatibility
 
@@ -173,4 +173,5 @@ Requires Java 21. Gradle 9.2.1 (wrapper), ModDevGradle, NeoForge 21.1.
 MIT, see [LICENSE](LICENSE).
 
 - The project is based on the [MultiLoader Template](https://github.com/jaredlll08/MultiLoader-Template) by Jared (CC0-1.0).
+- The screen uses the pixel font [Jersey](https://github.com/scfried/soft-type-jersey) by the Soft Type Project Authors, under the SIL Open Font License 1.1. I only adjusted the files so that every dot is exactly one pixel in the game. The license is in the jar (`licenses/Jersey-OFL.txt`).
 - Bug reports and suggestions: [issue tracker](https://github.com/Drehverschluss/Lexiscope/issues).

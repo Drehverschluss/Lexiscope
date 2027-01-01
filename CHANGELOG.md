@@ -9,7 +9,7 @@
 - Files for the vanilla mobs whose values are rolled or whose attack is not close combat.
 - The server sends the list to every client that has Lexiscope, details only on request. Joining works even if only one side has it.
 - Knows where to find mobs: from data packs, from its own files, from the spawn lists of biomes and structures, and from the building parts of structures. The search runs in the background and its result is kept with the world. The structure of a boss nobody knows a place for is learned at the first meeting.
-- A screen for bosses, opened with N or a button in the inventory: a list with search and filters, a turning 3D model, strength, where to find the boss, how to fight it, and your kills, deaths and best attempt. It stays sharp at every GUI scale and lowers the scale for as long as it is open if the window is too small.
+- A screen for bosses, opened with N or a button in the inventory: a list with search and filters, a turning 3D model, strength, where to find the boss, how to fight it, and your kills, deaths and best attempt. It has its own small pixel font that is sharp at every GUI scale, and it lowers the scale for as long as it is open if the window is too small.
 - Short tips for the four vanilla bosses. Resource packs can add texts for others.
 - The button in the inventory can be moved or switched off in the game, with a preview, or in `config/lexiscope-client.toml`.
 - Style files and icons for dimensions, so resource packs can change how the screen looks.

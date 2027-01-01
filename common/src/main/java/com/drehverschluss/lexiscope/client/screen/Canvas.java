@@ -4,9 +4,13 @@ import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleArea;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.FormattedCharSequence;
@@ -14,12 +18,16 @@ import net.minecraft.util.Mth;
 
 /**
  * Draws one picture of the screen. All places are real pixels of the window, counted from the top left corner of the background, so letters and lines are
- * sharp at every GUI scale: a dot of the font always covers a whole number of pixels.
+ * sharp at every GUI scale.
  */
 final class Canvas {
     /** The size of the screen in GUI pixels, the same as Gearscope. */
     static final int WIDTH = 480, HEIGHT = 270;
     private static final String DOTS = "…";
+    /** The game puts the line the letters stand on so many units below the place of a text, whatever font it is. */
+    private static final int BASELINE = 7;
+    /** In place of a width: the width of the whole text, and the text as one line. */
+    private static final int WHOLE = -1, LINE = -2;
 
     record Rect(int x, int y, int width, int height) {
         int right() {
@@ -43,13 +51,37 @@ final class Canvas {
     final Style style;
     /** Pixels per GUI pixel, and the corner of the background in GUI pixels. */
     final int scale, left, top;
-    /** Pixels per dot of the font: for lists and text, for headings, for the name of the boss. */
-    final int small, medium, large;
+    /** For everything, and for headings, names and large numbers. */
+    final Style.Letters text, heading;
+    /** How thick lines and borders are. */
+    final int line;
     final int mouseX, mouseY;
     final List<Spot> spots = new ArrayList<>();
     private List<Component> tip = List.of();
-    /** Written after all boxes: changing between boxes and letters all the time would cost most of the time of a picture. Nothing may lie on top of a text. */
-    private final List<Runnable> texts = new ArrayList<>();
+    /** Written after all boxes, and font by font: changing between them all the time would cost most of the time of a picture. Nothing may lie on top of a text. */
+    private final List<Runnable> texts = new ArrayList<>(), headings = new ArrayList<>();
+
+    private record Measured(String text, Style.Letters letters, int width) {}
+
+    /** Measuring and breaking lines takes longer than drawing them, and a picture looks nearly like the one before. */
+    private static final Map<Measured, Object> KNOWN = new HashMap<>();
+    private static final int MOST_KNOWN = 1000;
+
+    /** Fonts or the language can be others now. */
+    static void forgetTexts() {
+        KNOWN.clear();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T known(String text, Style.Letters letters, int width, Supplier<T> otherwise) {
+        Measured key = new Measured(text, letters, width);
+        Object known = KNOWN.get(key);
+        if (known == null) {
+            if (KNOWN.size() >= MOST_KNOWN) KNOWN.clear();
+            KNOWN.put(key, known = otherwise.get());
+        }
+        return (T) known;
+    }
 
     Canvas(GuiGraphics graphics, Font font, Style style, int scale, int left, int top, double mouseX, double mouseY) {
         this.graphics = graphics;
@@ -58,16 +90,11 @@ final class Canvas {
         this.scale = scale;
         this.left = left;
         this.top = top;
-        small = small(scale);
-        medium = Math.max(small + 1, scale); // headings stay larger than the text also at GUI scale 2
-        large = Math.max(medium, Math.round(scale * 4 / 3F));
+        text = style.fonts(scale).text();
+        heading = style.fonts(scale).heading();
+        line = Math.max(1, Math.round(scale * 2 / 3F));
         this.mouseX = pixel(mouseX, left, scale);
         this.mouseY = pixel(mouseY, top, scale);
-    }
-
-    /** Two thirds of the normal size at GUI scale 3, three quarters at 4. A single pixel per dot could not be read, so GUI scale 2 stays at the normal size. */
-    static int small(int scale) {
-        return Math.min(scale, Math.max(2, Mth.ceil(scale * 2 / 3F)));
     }
 
     /** The middle of the GUI pixel the mouse is in, the same for drawing and for clicks. */
@@ -125,8 +152,10 @@ final class Canvas {
     }
 
     private void write() {
-        texts.forEach(Runnable::run);
-        texts.clear();
+        for (List<Runnable> one : List.of(texts, headings)) {
+            one.forEach(Runnable::run);
+            one.clear();
+        }
     }
 
     void unclip() {
@@ -138,84 +167,88 @@ final class Canvas {
         graphics.fill(x, y, x + width, y + height, style.color(color));
     }
 
-    /** A box whose border is as thick as the dots of the small font. */
     void box(Rect place, StyleColor fill, StyleColor border) {
-        fill(place.x, place.y, place.width, small, border);
-        fill(place.x, place.bottom() - small, place.width, small, border);
-        fill(place.x, place.y + small, small, place.height - 2 * small, border);
-        fill(place.right() - small, place.y + small, small, place.height - 2 * small, border);
-        fill(place.x + small, place.y + small, place.width - 2 * small, place.height - 2 * small, fill);
+        fill(place.x, place.y, place.width, line, border);
+        fill(place.x, place.bottom() - line, place.width, line, border);
+        fill(place.x, place.y + line, line, place.height - 2 * line, border);
+        fill(place.right() - line, place.y + line, line, place.height - 2 * line, border);
+        fill(place.x + line, place.y + line, place.width - 2 * line, place.height - 2 * line, fill);
     }
 
     /** A track with a thumb, both only if there is more than fits. */
     void scrollbar(Rect place, int position, int shown, int all, StyleColor track, StyleColor thumb) {
         if (all <= shown) return;
         fill(place.x, place.y, place.width, place.height, track);
-        int height = Math.max(4 * small, place.height * shown / all);
+        int height = Math.max(size(12), place.height * shown / all);
         fill(place.x, place.y + (place.height - height) * position / (all - shown), place.width, height, thumb);
     }
 
     // ------------------------------------------------------------ text
 
-    int width(String text, int dot) {
-        return font.width(text) * dot;
+    private static FormattedText in(Style.Letters letters, String text) {
+        return FormattedText.of(text, net.minecraft.network.chat.Style.EMPTY.withFont(letters.font()));
     }
 
-    /** The height of capital letters. */
-    static int capitals(int dot) {
-        return 7 * dot;
+    /** Without the empty column behind the last letter it would be one dot less. Fractions of a unit are whole pixels here, so they count. */
+    int width(String text, Style.Letters letters) {
+        return known(text, letters, WHOLE, () -> Math.round(font.getSplitter().stringWidth(in(letters, text)) * letters.pixels()));
     }
 
-    void text(String text, int x, int y, int dot, StyleColor color) {
-        draw(() -> graphics.drawString(font, text, 0, 0, style.color(color), false), x, y, dot);
+    /** @param y the upper edge of the capital letters */
+    void text(String text, int x, int y, Style.Letters letters, StyleColor color) {
+        draw(known(text, letters, LINE, () -> Language.getInstance().getVisualOrder(in(letters, text))), x, y, letters, color);
     }
 
-    private void draw(Runnable text, int x, int y, int dot) {
-        texts.add(() -> {
+    private void draw(FormattedCharSequence text, int x, int y, Style.Letters letters, StyleColor color) {
+        (letters == heading ? headings : texts).add(() -> {
             graphics.pose().pushPose();
-            graphics.pose().translate(x, y, 0);
-            graphics.pose().scale(dot, dot, 1);
-            text.run();
+            graphics.pose().translate(x, y + letters.capitals() - BASELINE * letters.pixels(), 0);
+            graphics.pose().scale(letters.pixels(), letters.pixels(), 1);
+            graphics.drawString(font, text, 0, 0, style.color(color), false);
             graphics.pose().popPose();
         });
     }
 
-    void textRight(String text, int right, int y, int dot, StyleColor color) {
-        text(text, right - width(text, dot) + dot, y, dot, color);
+    void textRight(String text, int right, int y, Style.Letters letters, StyleColor color) {
+        text(text, right - width(text, letters) + line, y, letters, color);
     }
 
     /** Centered around {@code middle}. The last column of a letter is empty, so it does not count. */
-    void textMiddle(String text, int middle, int y, int dot, StyleColor color) {
-        text(text, middle - (width(text, dot) - dot) / 2, y, dot, color);
+    void textMiddle(String text, int middle, int y, Style.Letters letters, StyleColor color) {
+        text(text, middle - (width(text, letters) - line) / 2, y, letters, color);
     }
 
     /** Centered in both directions. */
-    void textIn(String text, Rect place, int dot, StyleColor color) {
-        textMiddle(text, place.x + place.width / 2, place.y + (place.height - capitals(dot)) / 2, dot, color);
+    void textIn(String text, Rect place, StyleColor color) {
+        textMiddle(text, place.x + place.width / 2, place.y + (place.height - this.text.capitals()) / 2, this.text, color);
+    }
+
+    boolean fits(String text, int width, Style.Letters letters) {
+        return width(text, letters) - line <= width;
     }
 
     /** Shortened with dots if it is too wide. */
-    String fit(String text, int width, int dot) {
-        if (width(text, dot) - dot <= width) return text;
-        return font.plainSubstrByWidth(text, Math.max(0, width / dot - font.width(DOTS))).stripTrailing() + DOTS;
+    String fit(String text, int width, Style.Letters letters) {
+        if (fits(text, width, letters)) return text;
+        int room = Math.max(0, (width + line - width(DOTS, letters)) / letters.pixels());
+        return font.getSplitter().plainHeadByWidth(text, room, net.minecraft.network.chat.Style.EMPTY.withFont(letters.font())).stripTrailing() + DOTS; // few names are too long
     }
 
-    /** The largest of the three sizes, up to {@code dot}, in which the text fits. */
-    int largest(String text, int width, int dot) {
-        for (int size : new int[] {large, medium, small}) if (size <= dot && width(text, size) - size <= width) return size;
-        return small;
+    /** The size of headings if the text fits in it, otherwise the one of text. */
+    Style.Letters largest(String text, int width) {
+        return fits(text, width, heading) ? heading : this.text;
     }
 
-    /** From one line of a text to the next. Where the small font is smaller than the normal one there is room for a little air. */
-    int line() {
-        return small < scale ? Math.max(10 * small, size(24)) : 10 * small;
+    /** From one line of a text to the next. */
+    int lineHeight(Style.Letters letters) {
+        return Math.max(letters == text ? size(24) : 0, Math.round(letters.capitals() * 1.4F));
     }
 
     /** Writes the text in as many lines as it needs. @return the place below it */
-    int paragraph(String text, int x, int y, int width, int dot, StyleColor color) {
-        for (FormattedCharSequence line : font.split(FormattedText.of(text), width / dot)) {
-            draw(() -> graphics.drawString(font, line, 0, 0, style.color(color), false), x, y, dot);
-            y += dot == small ? line() : 10 * dot;
+    int paragraph(String text, int x, int y, int width, Style.Letters letters, StyleColor color) {
+        for (FormattedCharSequence one : known(text, letters, width, () -> font.split(in(letters, text), width / letters.pixels()))) {
+            draw(one, x, y, letters, color);
+            y += lineHeight(letters);
         }
         return y;
     }
