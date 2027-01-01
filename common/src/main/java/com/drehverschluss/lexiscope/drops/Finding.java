@@ -31,6 +31,10 @@ public record Finding(Optional<ResourceLocation> mob, Kind kind, String what, St
         TOO_MANY_ROWS,
         /** A loot modifier is for a table that does not exist. */
         LOST_MODIFIER,
+        /** A kind of loot modifier nobody here can read, and it names neither a table nor an item. */
+        UNKNOWN_MODIFIER,
+        /** A file in {@code drop_sources} is for a mob that only drops its own table, see {@code only_own_loot}. */
+        IGNORED_SOURCE,
         /** The tier in the file is another one than the tag gives. */
         TIER_CONFLICT,
         /** So much health that it may be a boss nobody has recognized. */

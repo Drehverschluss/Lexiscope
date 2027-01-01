@@ -38,6 +38,15 @@
 - Apotheosis: the bonus of your own World Tier. Two players with different World Tiers see different values. Elites and invaders show what all of them have at least.
 - Hover texts on health, armor and attack show where the value comes from, one line for each mod. The line "Here" also names the level, the dungeon and the World Tier.
 - Files for 40 bosses and minibosses of L_Ender's Cataclysm, Mowzie's Mobs, Bosses of Mass Destruction, Alex's Mobs, Remnant Bosses, Loot & Explore, Deeper and Darker, and Friends & Foes: where they are, how to summon or wake them, and how to fight them.
+- Loot of other mods, calculated from their loaded files and never rolled: gems and gear with affixes of Apotheosis for your own World Tier, flasks and templates of Flaskborne, the level-up items of Dynamic Difficulty, the gear of the RPG Series, and the pools of Loot Integrations, which show how many items come and everything that can be in it.
+- Loot modifiers of NeoForge of every kind: if Lexiscope doesn't know what one does, its item or table shows without a number.
+- Special entries for Elites, Invaders, Brutal Bosses and Renegades, each only with its mod.
+- The chests that Gauntlet and Obsidilith leave behind count as their drops. Drops that only the code of a boss gives, like the sword of Ossukage, are there as well.
+- Rules in data packs can use stages for levels and World Tiers, several kinds of items with weights, one item of a chest, and chances for bosses. They can also say which Power Level drops get, it shows next to the tier or in the line "Here".
+- JEI: a click on an item opens its recipes, and the recipe and usage keys work. Esc leads back to the same place.
+- Advanced Loot Info: JEI also names the bosses that get an item from the files of a data pack.
+- More than seven lines at "Chance per kill" share one: "+3 more".
+- `/lexiscope check` also looks at the files of Loot Integrations, at rules with stages, at loot modifiers nobody can read and at loot a boss never gets. What is meant to be so can be accepted in a file of rules.
 - `hits` and `by_difficulty` in the files for mobs whose hits are not simply their attack damage or whose values depend on the difficulty, and `boss_health` in the rules for packs that give bosses more health in groups.
 - Bosses stand clearly larger on the pedestal than all other mobs.
 - `/lexiscope list [bosses|mobs]`, `/lexiscope info <mob>`, `/lexiscope progress reset <player> [mob]` and `/lexiscope progress set <player> <mob> <kills>` for operators.

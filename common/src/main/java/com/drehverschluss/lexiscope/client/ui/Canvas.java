@@ -63,6 +63,7 @@ public final class Canvas {
     public final List<Spot> spots = new ArrayList<>();
     private List<Component> tip = List.of();
     private ItemStack tipItem = ItemStack.EMPTY;
+    private ItemStack picked = ItemStack.EMPTY;
     private final SlotPainter slots;
     /** Written after all boxes, and font by font: changing between them all the time would cost most of the time of a picture. Nothing may lie on top of a text. */
     private final List<Runnable> texts = new ArrayList<>(), headings = new ArrayList<>(), smalls = new ArrayList<>();
@@ -151,6 +152,15 @@ public final class Canvas {
         return tipItem;
     }
 
+    /** The item itself if the mouse is there: a click means this item and not the line it is in. */
+    public void pick(Rect place, ItemStack item) {
+        if (isOver(place) && !item.isEmpty()) picked = item;
+    }
+
+    public ItemStack picked() {
+        return picked;
+    }
+
     // ------------------------------------------------------------ drawing
 
     public void begin() {
@@ -209,9 +219,14 @@ public final class Canvas {
         box(place, isSelected ? StyleColor.SELECTED_FILL : isOver(place) ? StyleColor.BUTTON_HOVER_FILL : StyleColor.BUTTON_FILL, isSelected ? StyleColor.SELECTED_BORDER : StyleColor.BUTTON_BORDER);
     }
 
-    /** An item like a picture, in the middle of the place. @param size pixels for each of its 16 dots */
+    /**
+     * An item like a picture, in the middle of the place. Not with {@code renderFakeItem}: mods like RarityCore color the background of everything that is drawn with
+     * it, and this is no slot.
+     *
+     * @param size pixels for each of its 16 dots
+     */
     public void icon(ItemStack item, Rect place, float size) {
-        draw(item, place, size, () -> graphics.renderFakeItem(item, 0, 0));
+        draw(item, place, size, () -> graphics.renderItem(item, 0, 0));
     }
 
     /** Lets the item that was just drawn there look pale. Only the item: like for recipes nobody has the items for, the game draws it where something is in front. */
@@ -219,7 +234,7 @@ public final class Canvas {
         graphics.fill(RenderType.guiGhostRecipeOverlay(), place.x, place.y, place.right(), place.bottom(), style.color(color));
     }
 
-    /** An item like in a slot of the inventory, so that other mods can add what they always add there. */
+    /** An item like in a slot of the inventory, so that other mods can add what they always add there. Only for what looks like a slot. */
     public void item(ItemStack item, Rect place, int size) {
         draw(item, place, size, () -> slots.draw(graphics, item));
     }

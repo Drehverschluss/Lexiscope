@@ -59,8 +59,24 @@ public record Drops(List<Line> lines, List<Row> rows, List<Use> uses, Set<Resour
      * @param chance for at least one item of it in a kill
      * @param items every item with its own chance in a kill. If the row does not come here, the ones that come elsewhere
      * @param why it does not come in a usual kill at this place
+     * @param pieces only for a pool of which nobody can say what comes, then {@code chance} and the chances of the items are empty
+     * @param isAlsoInPool some of the items can also come out of such a pool, so the numbers are the ones of the own roll and not the whole chance
      */
-    public record Row(DropFiles.Look look, ResourceLocation id, Optional<ResourceLocation> table, Optional<Double> chance, Range amount, List<Item> items, int use, Optional<Why> why) {}
+    public record Row(DropFiles.Look look, ResourceLocation id, Optional<ResourceLocation> table, Optional<Double> chance, Range amount, List<Item> items, int use, Optional<Why> why, Optional<Pieces> pieces, boolean isAlsoInPool) {
+        public Row(DropFiles.Look look, ResourceLocation id, Optional<ResourceLocation> table, Optional<Double> chance, Range amount, List<Item> items, int use, Optional<Why> why) {
+            this(look, id, table, chance, amount, items, use, why, Optional.empty(), false);
+        }
+
+        Row alsoInPool() {
+            return new Row(look, id, table, chance, amount, items, use, why, pieces, true);
+        }
+    }
+
+    /**
+     * @param count so many kinds of items come, fewer if the pool gives fewer
+     * @param most together with everything else the mob drops there are never more stacks, 0 without such a limit
+     */
+    public record Pieces(int count, int most) {}
 
     public record Item(ItemStack item, Optional<Double> chance) {}
 

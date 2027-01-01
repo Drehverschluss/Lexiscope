@@ -3,8 +3,11 @@ package com.drehverschluss.lexiscope.drops;
 import com.drehverschluss.lexiscope.Constants;
 import com.google.gson.JsonObject;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
 
 /** The installed {@link DropSource}s. */
 public final class DropSources {
@@ -32,8 +35,38 @@ public final class DropSources {
         return List.of();
     }
 
+    static Optional<JsonObject> condition(JsonObject condition) {
+        for (DropSource source : SOURCES) {
+            Optional<JsonObject> known = ask(source, one -> one.condition(condition), Optional.empty());
+            if (known.isPresent()) return known;
+        }
+        return Optional.empty();
+    }
+
+    @Nullable
+    static DropSource.Decides decides(JsonObject condition) {
+        for (DropSource source : SOURCES) {
+            DropSource.Decides known = ask(source, one -> one.decides(condition), null);
+            if (known != null) return known;
+        }
+        return null;
+    }
+
     static boolean keepsItem(String function) {
-        for (DropSource source : SOURCES) if (ask(source, one -> one.keepsItem(function), false)) return true;
+        return any(source -> source.keepsItem(function));
+    }
+
+    static boolean canBeListed(String function) {
+        return any(source -> source.canBeListed(function));
+    }
+
+    /** Does any source read this kind of loot modifier. */
+    public static boolean knowsModifier(String type) {
+        return any(source -> source.knowsModifier(type));
+    }
+
+    private static boolean any(Predicate<DropSource> question) {
+        for (DropSource source : SOURCES) if (ask(source, question::test, false)) return true;
         return false;
     }
 

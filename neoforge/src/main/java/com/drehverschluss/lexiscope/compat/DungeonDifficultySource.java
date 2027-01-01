@@ -8,6 +8,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.dungeon_difficulty.DungeonDifficulty;
@@ -73,8 +74,20 @@ final class DungeonDifficultySource implements StrengthSource {
         return settings;
     }
 
+    /** As the mod scales loot: a zone can have a difficulty for its mobs and none for its loot. */
+    @Override
+    public OptionalInt lootLevel(Mob mob, Spot spot) {
+        Difficulty difficulty = difficulty(spot, mob.getLootTable().location(), ScalingGoal.LOOT);
+        return difficulty == null || !difficulty.isValid() || !difficulty.allowsLootScaling() ? OptionalInt.empty() : OptionalInt.of(difficulty.rewardLevel());
+    }
+
     @Nullable
     private Difficulty difficulty(Mob mob, Spot spot) {
+        return difficulty(spot, PatternMatching.EntityData.create(mob).entityId(), ScalingGoal.ENTITY);
+    }
+
+    @Nullable
+    private Difficulty difficulty(Spot spot, ResourceLocation what, ScalingGoal goal) {
         PatternMatching.LocationData place;
         if (spot.isExact()) place = PatternMatching.LocationData.create(spot.level(), spot.place());
         else {
@@ -86,7 +99,7 @@ final class DungeonDifficultySource implements StrengthSource {
             }
             place = new PatternMatching.LocationData(spot.level().dimension().location(), spot.place(), new PatternMatching.BiomeData(spot.biome().orElse(null)), known);
         }
-        PatternMatching.DifficultySearchResult result = PatternMatching.getDifficultyResult(place, PatternMatching.EntityData.create(mob).entityId(), ScalingGoal.ENTITY, spot.level());
+        PatternMatching.DifficultySearchResult result = PatternMatching.getDifficultyResult(place, what, goal, spot.level());
         return result == null ? null : result.difficulty();
     }
 

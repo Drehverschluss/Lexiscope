@@ -13,5 +13,8 @@
       "id": "bosses_of_mass_destruction:obsidilith_arena",
       "dimension": "minecraft:the_end"
     }
+  ],
+  "loot_tables": [
+    "bosses_of_mass_destruction:chests/obsidilith"
   ]
 }

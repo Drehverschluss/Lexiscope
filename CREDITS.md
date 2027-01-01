@@ -17,7 +17,11 @@ All of them are optional and only touched when they are installed. No code of th
 |---|---|
 | Dynamic Difficulty | reads the level and the bonuses of a mob (`compileOnly`) |
 | Dungeon Difficulty | asks it for the bonuses of a place (`compileOnly`) |
-| Apotheosis, Apothic Attributes, Placebo | reads the World Tier of a player and its bonuses (`compileOnly`) |
+| Apotheosis, Apothic Attributes, Placebo | reads the World Tier of a player and its bonuses, and its loaded gems, affix gear, elites and invaders (`compileOnly`) |
+| Loot Integrations, Spell Engine (RPG Series) | reads their data files |
+| Flaskborne, Brutal Bosses, Renegades, Bosses of Mass Destruction | reads their loaded rules and equipment by name |
+| Advanced Loot Info | gives it the loot tables of bosses (`compileOnly`, only its API) |
+| JEI | opens its recipe window (`compileOnly`, only its API) |
 | Fzzy Config, Tiny Config | only needed to compile against the mods above |
 
 ## Assets

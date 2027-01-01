@@ -1,5 +1,6 @@
 package com.drehverschluss.lexiscope.drops;
 
+import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.codex.FoundBy;
@@ -11,11 +12,13 @@ import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.data.RuleFiles;
 import com.drehverschluss.lexiscope.data.StepFiles;
 import com.drehverschluss.lexiscope.network.MobDrops;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -53,7 +56,8 @@ public final class DropCheck {
     }
 
     private void add(Optional<CodexMob> mob, Finding.Kind kind, String what, String hint, String where) {
-        List<String> accepted = mob.flatMap(CodexMob::files).flatMap(files -> files.entry().accepted()).orElse(List.of());
+        // What belongs to no mob can be accepted in any file of rules.
+        List<String> accepted = mob.isPresent() ? mob.flatMap(CodexMob::files).flatMap(files -> files.entry().accepted()).orElse(List.of()) : RuleFiles.current().files().stream().flatMap(file -> file.content().accepted().stream()).toList();
         found.add(new Finding(mob.map(CodexMob::id), kind, what, hint, where, accepted.contains(kind.code()) || accepted.contains(kind.code() + " " + what)));
     }
 
@@ -71,17 +75,21 @@ public final class DropCheck {
                 boolean isItself = problem.what().equals(table.toString());
                 // A table that is missing further down is reported by the one that names it.
                 if (isItself && use.isEmpty() && (problem.kind() == Problem.Kind.MISSING_TABLE || problem.kind() == Problem.Kind.BROKEN_TABLE)) continue;
+                // A file that names its tables knows that it has none of its own.
+                if (isOwn && isItself && problem.kind() == Problem.Kind.MISSING_TABLE && mob.files().filter(files -> !files.entry().lootTables().isEmpty()).isPresent()) continue;
                 if (isOwn && isItself && problem.kind() == Problem.Kind.MISSING_TABLE) add(boss, Finding.Kind.NO_OWN_TABLE, problem.what(), problem.better(), "");
                 // Nobody minds an empty table of its own if the boss gets its loot from elsewhere.
                 else if (!isOwn || !isItself || problem.kind() != Problem.Kind.EMPTY_TABLE || !hasLoot) add(boss, Finding.Kind.valueOf(problem.kind().name()), problem.what(), problem.better(), isItself ? where : table.toString());
             }
         }
         mob.files().ifPresent(files -> {
-            files.entry().extraDrops().orElse(List.of()).stream().filter(drop -> !BuiltInRegistries.ITEM.containsKey(drop.item()))
+            files.entry().extraDrops().stream().filter(drop -> !BuiltInRegistries.ITEM.containsKey(drop.item()))
                     .forEach(drop -> add(boss, Finding.Kind.MISSING_ITEM, drop.item().toString(), "", names(files)));
             int tag = MobTags.tier(mob.type());
             files.entry().tier().filter(tier -> tag > 0 && tier != tag).ifPresent(tier -> add(boss, Finding.Kind.TIER_CONFLICT, String.valueOf(tier), String.valueOf(tag), names(files)));
         });
+        if (DropBook.onlyOwnLoot(mob)) DropFiles.current().sources().stream().filter(source -> source.content().entities().stream().anyMatch(one -> MobTags.fits(mob.type(), one)))
+                .forEach(source -> add(boss, Finding.Kind.IGNORED_SOURCE, source.content().table().toString(), "", source.file().toString()));
         if (drops.rows().size() > MobDrops.MOST_ROWS) add(boss, Finding.Kind.TOO_MANY_ROWS, String.valueOf(drops.rows().size()), String.valueOf(MobDrops.MOST_ROWS), "");
     }
 
@@ -114,15 +122,20 @@ public final class DropCheck {
         }
         for (DropFiles.Named<DropFiles.Row> row : files.rows()) {
             String file = row.file().toString();
-            table(row.content().table(), file);
+            row.content().table().ifPresent(table -> table(table, file));
+            // Lexiscope brings files for several versions of other mods, nobody can do something about those.
+            if (row.file().getNamespace().equals(Constants.MOD_ID)) continue;
+            items(row.content().items(), file);
             look(row.content().look(), file);
         }
         for (DropFiles.Named<RuleFiles.Rules> rules : RuleFiles.current().files()) for (RuleFiles.Rule rule : rules.content().rows()) {
             String file = rules.file().toString();
             look(rule.look(), file);
-            rule.table().ifPresent(table -> table(table, file));
+            List<Integer> stages = rule.stage().map(DropCheck::stages).orElse(List.of(1));
+            rule.table().ifPresent(table -> stages.forEach(stage -> table(table.at(stage), file)));
             rule.places().forEach(place -> place.table().ifPresent(table -> table(table, file)));
-            items(rule.pools().stream().map(pool -> new TagOrElementLocation(pool.tag(), true)).toList(), file);
+            items(rule.choice().pools().stream().flatMap(pool -> stages.stream().filter(stage -> !pool.tag().hasStage() || stage <= pool.mostStage()).map(stage -> new TagOrElementLocation(pool.tag().at(stage), true))).distinct().toList(), file);
+            items(rule.choice().without(), file);
         }
         for (DropFiles.Named<DropFiles.Source> source : files.sources()) {
             table(source.content().table(), source.file().toString());
@@ -134,6 +147,15 @@ public final class DropCheck {
             });
             return true;
         }, false);
+    }
+
+    /** All stages that can come. */
+    private static List<Integer> stages(RuleFiles.Stage stage) {
+        Set<Integer> byLevel = new TreeSet<>(stage.byLevel().values()), all = new TreeSet<>();
+        // Below the first level it is the first stage.
+        if (stage.byLevel().floorKey(1) == null) byLevel.add(1);
+        for (int level : byLevel) for (int least : stage.byWorldTier().isEmpty() ? List.of(1) : stage.byWorldTier()) all.add(Math.max(level, least));
+        return List.copyOf(all);
     }
 
     private void look(DropFiles.Look look, String file) {

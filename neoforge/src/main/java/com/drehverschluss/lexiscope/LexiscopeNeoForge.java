@@ -69,7 +69,7 @@ public class LexiscopeNeoForge {
             event.addListener(new GroupFiles());
             event.addListener(new StepFiles());
         });
-        DropSources.add(new AddedTables());
+        DropSources.add(new LootModifiers());
         Connections.connect();
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> CodexServer.of(event.getServer()));
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> CodexServer.stopped());

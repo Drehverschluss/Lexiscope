@@ -1,10 +1,12 @@
 package com.drehverschluss.lexiscope.data;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.platform.Services;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -13,6 +15,7 @@ import java.io.Reader;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -59,6 +62,11 @@ public final class DropFiles extends SimplePreparableReloadListener<DropFiles.Lo
                     Codec.BOOL.optionalFieldOf("rare", false).forGetter(Look::rare)).apply(instance, Look::new));
         }
 
+        /** For a row that comes from no file: its name as an id. */
+        public ResourceLocation id() {
+            return ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "_"));
+        }
+
         Look named(String name) {
             return new Look(name, icon, order, note, filters, rare);
         }
@@ -68,12 +76,27 @@ public final class DropFiles extends SimplePreparableReloadListener<DropFiles.Lo
         }
     }
 
-    /** One line of "Chance per kill". It shows for every boss or mob that rolls the table, the chance comes from there. */
-    public record Row(Look look, ResourceLocation table) {
-        static final Codec<Row> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+    /**
+     * One line of "Chance per kill". It shows for every boss or mob that rolls it, the chance comes from there.
+     *
+     * @param table the loot table behind it, or {@code items}
+     * @param items for a pool inside of other tables that only gives such items, as mods add them while loading
+     */
+    public record Row(Look look, Optional<ResourceLocation> table, List<TagOrElementLocation> items, Optional<String> needsMod) implements ForMod {
+        static final Codec<Row> CODEC = RecordCodecBuilder.<Row>create(instance -> instance.group(
                 Look.codec(null).forGetter(Row::look),
-                ResourceLocation.CODEC.fieldOf("table").forGetter(Row::table)).apply(instance, Row::new));
+                ResourceLocation.CODEC.optionalFieldOf("table").forGetter(Row::table),
+                SEVERAL.optionalFieldOf("items", List.of()).forGetter(Row::items),
+                NEEDS_MOD.forGetter(Row::needsMod)).apply(instance, Row::new))
+                .validate(row -> row.table.isPresent() == row.items.isEmpty() ? DataResult.success(row) : DataResult.error(() -> "needs either a \"table\" or \"items\""));
     }
+
+    /** A file that only counts together with a mod. Without the mod it is skipped, and that is no mistake. */
+    interface ForMod {
+        Optional<String> needsMod();
+    }
+
+    static final MapCodec<Optional<String>> NEEDS_MOD = Codec.STRING.optionalFieldOf("needs_mod");
 
     /** A button that shows only some of the items. */
     public record Filter(String name, List<TagOrElementLocation> items) {
@@ -87,11 +110,12 @@ public final class DropFiles extends SimplePreparableReloadListener<DropFiles.Lo
      *
      * @param minibossTable instead of {@code table} for minibosses
      */
-    public record Source(List<TagOrElementLocation> entities, ResourceLocation table, Optional<ResourceLocation> minibossTable) {
+    public record Source(List<TagOrElementLocation> entities, ResourceLocation table, Optional<ResourceLocation> minibossTable, Optional<String> needsMod) implements ForMod {
         static final Codec<Source> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 SEVERAL.fieldOf("entities").forGetter(Source::entities),
                 ResourceLocation.CODEC.fieldOf("table").forGetter(Source::table),
-                ResourceLocation.CODEC.optionalFieldOf("miniboss_table").forGetter(Source::minibossTable)).apply(instance, Source::new));
+                ResourceLocation.CODEC.optionalFieldOf("miniboss_table").forGetter(Source::minibossTable),
+                NEEDS_MOD.forGetter(Source::needsMod)).apply(instance, Source::new));
     }
 
     /** @param file as in {@code data/<namespace>/...} */
@@ -141,7 +165,7 @@ public final class DropFiles extends SimplePreparableReloadListener<DropFiles.Lo
                 JsonElement json = EntryFiles.parse(text);
                 var result = codec.parse(JsonOps.INSTANCE, json);
                 if (result.error().isPresent()) broken.add(new Broken(file, EntryFiles.firstLine(result.error().get().message())));
-                else all.add(new Named<>(file, result.getOrThrow()));
+                else if (!(result.getOrThrow() instanceof ForMod one) || one.needsMod().map(Services.PLATFORM::isModLoaded).orElse(true)) all.add(new Named<>(file, result.getOrThrow()));
             } catch (JsonParseException e) {
                 broken.add(new Broken(file, e.getMessage()));
             }

@@ -59,9 +59,9 @@ final class ItemsPanel extends Panel {
         if (from != all) choose(filter, all);
         title(canvas, head, title, note, buttons(canvas, head, known.get()));
         int over = grid.draw(canvas, body, canvas.size(43), canvas.itemDot(), items);
-        String left = over < 0 ? "" : shown.get(over).chance().map(chance -> ScreenTexts.text("drops.chance_of", name(shown.get(over).item()), text.apply(chance)))
+        String left = over < 0 ? ScreenTexts.recipeKeys() : shown.get(over).chance().map(chance -> ScreenTexts.text("drops.chance_of", name(shown.get(over).item()), text.apply(chance)))
                 .orElse(unknown);
-        foot(canvas, foot, left, StyleColor.LEATHER_HEAD, shown.size() == 1 ? "" : ScreenTexts.text("drops.items", shown.size()));
+        foot(canvas, foot, left, over < 0 ? StyleColor.LEATHER_NOTE : StyleColor.LEATHER_HEAD, shown.size() == 1 ? "" : ScreenTexts.text("drops.items", shown.size()));
     }
 
     /** At the right end, "All" first and then as many as fit. @return where they begin */

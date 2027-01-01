@@ -28,6 +28,7 @@ public final class ItemGrid {
             canvas.box(box, isOver ? StyleColor.GRID_HOVER_FILL : StyleColor.GRID_FILL, StyleColor.GRID_BORDER);
             canvas.item(items.get(i), box, dot);
             canvas.tip(inside, items.get(i));
+            canvas.pick(inside, items.get(i));
             if (isOver) hovered = i;
         }
         return hovered;

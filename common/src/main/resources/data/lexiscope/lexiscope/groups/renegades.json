@@ -1,0 +1,21 @@
+{
+  "needs_mod": "renegades",
+  "name": "lexiscope.group.renegades",
+  "mod": "Renegades",
+  "model": "renegades:warrior",
+  "members": [
+    "renegades:warrior",
+    "renegades:rogue",
+    "renegades:paladin",
+    "renegades:archer",
+    "renegades:wizard",
+    "renegades:priest",
+    "renegades:elemental_wizard",
+    "renegades:berserker",
+    "renegades:bard",
+    "renegades:forcemaster"
+  ],
+  "about": "lexiscope.group.renegades.about",
+  "own_drops": "lexiscope.group.renegades.drops",
+  "rule_source": "renegade"
+}

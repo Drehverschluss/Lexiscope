@@ -10,6 +10,8 @@ public enum LootOrigin {
     SOURCE,
     /** Added by a loot modifier. */
     MODIFIER,
+    /** Some items of this table are added to the drops, see {@link DropSource.Out#pool}. */
+    POOL,
     /** A script or a mod gives it to many mobs, a file in {@code drop_rules} says so. */
     RULE,
     /** In no table at all, the file of the mob names the item. */

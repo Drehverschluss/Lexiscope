@@ -1,9 +1,12 @@
 package com.drehverschluss.lexiscope.compat;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.drops.DropSources;
 import com.drehverschluss.lexiscope.platform.Services;
 import com.drehverschluss.lexiscope.strength.BossHealthRule;
 import com.drehverschluss.lexiscope.strength.StrengthSources;
+import java.util.HashSet;
+import java.util.Set;
 import net.neoforged.fml.ModList;
 
 /**
@@ -13,6 +16,9 @@ import net.neoforged.fml.ModList;
  * <p>A new connection: a class in this package, and a line in {@link #connect()}.
  */
 public final class Connections {
+    /** What is already in the log. A mod can have one connection for strength and one for drops. */
+    private static final Set<String> CONNECTED = new HashSet<>();
+
     private Connections() {}
 
     public static void connect() {
@@ -21,6 +27,17 @@ public final class Connections {
         connect("dungeon_difficulty", () -> StrengthSources.add(new DungeonDifficultySource()));
         connect("apotheosis", () -> StrengthSources.add(new ApotheosisSource()));
         StrengthSources.add(new BossHealthRule());
+
+        connect("dungeon_difficulty", () -> DropSources.add(new DungeonDifficultyLoot()));
+        connect("dynamic_difficulty", () -> DropSources.add(new DynamicDifficultyLoot()));
+        connect("lootintegrations", () -> DropSources.add(new LootIntegrationsLoot()));
+        connect("spell_engine", () -> DropSources.add(new SpellEngineLoot()));
+        connect("apotheosis", () -> DropSources.add(new ApotheosisLoot()));
+        connect("flaskborne", () -> DropSources.add(new FlaskborneLoot()));
+        connect("mowziesmobs", () -> DropSources.add(new MowziesMobsLoot()));
+        connect("bosses_of_mass_destruction", () -> DropSources.add(new BossesOfMassDestructionLoot()));
+        connect("brutalbosses", () -> DropSources.add(new BrutalBossesLoot()));
+        connect("renegades", () -> DropSources.add(new RenegadesLoot()));
     }
 
     /** @param connect must only name classes of this package. Everything of the other mod is touched in the constructor, so that it fails here and not in the game */
@@ -28,11 +45,15 @@ public final class Connections {
         if (!Services.PLATFORM.isModLoaded(mod)) return;
         try {
             connect.run();
-            Constants.LOG.info("Lexiscope: connected with {} {}", mod, version(mod));
+            if (CONNECTED.add(mod)) Constants.LOG.info("Lexiscope: connected with {} {}", mod, version(mod));
         } catch (RuntimeException | LinkageError e) {
             Constants.LOG.error("Lexiscope: no connection with {} {}, maybe this version is too new or too old: {}", mod, version(mod), e.toString());
             Constants.LOG.debug("Lexiscope: details", e);
         }
+    }
+
+    static boolean isInstalled(String mod) {
+        return Services.PLATFORM.isModLoaded(mod);
     }
 
     static String version(String mod) {

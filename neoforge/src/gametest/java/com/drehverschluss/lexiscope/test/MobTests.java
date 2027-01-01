@@ -85,7 +85,7 @@ final class MobTests {
 
     private static Here here(ServerLevel level, BlockPos place) {
         level.getChunk(place); // the game only answers for places that are loaded
-        return new Here(level, place, Optional.empty(), Optional.empty(), Optional.empty());
+        return new Here(level, place, Optional.empty(), Optional.empty(), Optional.empty(), 0, true);
     }
 
     private static ServerLevel nether(GameTestHelper helper) {

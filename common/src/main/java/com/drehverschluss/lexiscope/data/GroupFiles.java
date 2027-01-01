@@ -38,7 +38,7 @@ public final class GroupFiles extends SimplePreparableReloadListener<GroupFiles.
      * @param steps without them the ones for all special entries, see {@link StepFiles}
      */
     public record Group(String name, Optional<String> mod, ResourceLocation model, List<TagOrElementLocation> members, Optional<Marker> marker, Optional<String> about, Optional<String> drops,
-            Optional<String> ruleSource, List<Integer> steps) {
+            Optional<String> ruleSource, List<Integer> steps, Optional<String> needsMod) implements DropFiles.ForMod {
         static final Codec<Group> CODEC = RecordCodecBuilder.<Group>create(instance -> instance.group(
                 Codec.STRING.fieldOf("name").forGetter(Group::name),
                 Codec.STRING.optionalFieldOf("mod").forGetter(Group::mod),
@@ -48,21 +48,24 @@ public final class GroupFiles extends SimplePreparableReloadListener<GroupFiles.
                 Codec.STRING.optionalFieldOf("about").forGetter(Group::about),
                 Codec.STRING.optionalFieldOf("own_drops").forGetter(Group::drops),
                 Codec.STRING.optionalFieldOf("rule_source").forGetter(Group::ruleSource),
-                StepFiles.STEPS.optionalFieldOf("steps", List.of()).forGetter(Group::steps)).apply(instance, Group::new))
+                StepFiles.STEPS.optionalFieldOf("steps", List.of()).forGetter(Group::steps),
+                DropFiles.NEEDS_MOD.forGetter(Group::needsMod)).apply(instance, Group::new))
                 .validate(group -> group.members.isEmpty() && group.marker.isEmpty() ? DataResult.error(() -> "needs \"members\" or a \"marker\"") : DataResult.success(group));
     }
 
     /**
-     * How a single mob is recognized. With both, both have to fit.
+     * How a single mob is recognized. With several, all of them have to fit.
      *
      * @param persistentData a name in the data mods keep on a mob. A number has to be something else than 0
      * @param tag as in {@code /tag}
+     * @param saved a name in everything the game saves about a mob, for mods that don't use the two others. Slower, but only asked when a mob dies
      */
-    public record Marker(Optional<String> persistentData, Optional<String> tag) {
+    public record Marker(Optional<String> persistentData, Optional<String> tag, Optional<String> saved) {
         static final Codec<Marker> CODEC = RecordCodecBuilder.<Marker>create(instance -> instance.group(
                 Codec.STRING.optionalFieldOf("persistent_data").forGetter(Marker::persistentData),
-                Codec.STRING.optionalFieldOf("tag").forGetter(Marker::tag)).apply(instance, Marker::new))
-                .validate(marker -> marker.persistentData.isEmpty() && marker.tag.isEmpty() ? DataResult.error(() -> "a marker needs \"persistent_data\" or \"tag\"") : DataResult.success(marker));
+                Codec.STRING.optionalFieldOf("tag").forGetter(Marker::tag),
+                Codec.STRING.optionalFieldOf("saved_data").forGetter(Marker::saved)).apply(instance, Marker::new))
+                .validate(marker -> marker.persistentData.isEmpty() && marker.tag.isEmpty() && marker.saved.isEmpty() ? DataResult.error(() -> "a marker needs \"persistent_data\", \"tag\" or \"saved_data\"") : DataResult.success(marker));
     }
 
     /** @param groups with the id as in {@code <namespace>:<name of the file>} */

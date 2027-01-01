@@ -75,6 +75,15 @@ repositories {
     exclusiveContent {
         forRepository {
             maven {
+                name = 'BlameJared'
+                url = 'https://maven.blamejared.com'
+            }
+        }
+        filter { includeGroup 'mezz.jei' }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
                 name = 'Modrinth'
                 url = 'https://api.modrinth.com/maven'
             }
@@ -125,6 +134,10 @@ dependencies {
     }
 
     // Optional mods Lexiscope connects with (package compat). Never part of the jar
+    compileOnly("mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}") { transitive = false }
+    compileOnly("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}") { transitive = false }
+    compileOnly("maven.modrinth:advanced-loot-info:${advanced_loot_info_version}") { transitive = false }
+    compileOnly("maven.modrinth:advanced-core-info:${advanced_core_info_version}") { transitive = false }
     compileOnly("dev.muon.dynamic_difficulty:dynamic_difficulty-neoforge:${dynamic_difficulty_version}") { transitive = false }
     compileOnly("me.fzzyhmstrs:fzzy_config:${fzzy_config_version}") { transitive = false }
     compileOnly("maven.modrinth:dungeon-difficulty:${dungeon_difficulty_version}") { transitive = false }

@@ -50,6 +50,14 @@ public interface StrengthSource {
         return Optional.empty();
     }
 
+    /** How good loot is at this place, like the level of a dungeon. Empty if this source does not know or it is nothing special. */
+    default OptionalInt lootLevel(Mob mob, Spot spot) {
+        return OptionalInt.empty();
+    }
+
+    /** Gives a mob in memory one of the levels of {@link #levels}, as if it had appeared with it. */
+    default void setLevel(Mob mob, int level) {}
+
     /** Two places with equal answers also give equal values, so only one of them is calculated. */
     default Object sameAs(Mob mob, Spot spot) {
         return "";

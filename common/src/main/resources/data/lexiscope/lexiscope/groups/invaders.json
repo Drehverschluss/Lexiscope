@@ -1,0 +1,12 @@
+{
+  "needs_mod": "apotheosis",
+  "name": "lexiscope.group.invaders",
+  "mod": "Apotheosis",
+  "model": "minecraft:wither_skeleton",
+  "marker": {
+    "persistent_data": "apoth.boss"
+  },
+  "about": "lexiscope.group.invaders.about",
+  "own_drops": "lexiscope.group.invaders.drops",
+  "rule_source": "invader"
+}

@@ -2,6 +2,7 @@ package com.drehverschluss.lexiscope.network;
 
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.codex.Steps;
+import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.drops.Drops;
 import com.drehverschluss.lexiscope.drops.Why;
 import com.drehverschluss.lexiscope.places.Here;
@@ -25,14 +26,17 @@ import net.minecraft.world.item.ItemStack;
  * @param parts how many there are
  * @param open how many parts the player has unlocked, see {@link Steps}. Without the second one there are no lines, and rows that are still hidden have no content
  * @param here the place it is for, empty if it is the same everywhere
+ * @param power the level equipment from this mob gets, empty if nobody says anything about it
  */
-public record MobDrops(int mob, boolean ready, boolean all, int part, int parts, List<Line> lines, List<Row> rows, int open, Optional<Here.View> here) implements CustomPacketPayload {
+public record MobDrops(int mob, boolean ready, boolean all, int part, int parts, List<Line> lines, List<Row> rows, int open, Optional<Here.View> here, Optional<Range> power) implements CustomPacketPayload {
     public static final Type<MobDrops> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "drops"));
     public static final StreamCodec<RegistryFriendlyByteBuf, MobDrops> STREAM_CODEC = StreamCodec.ofMember(MobDrops::write, MobDrops::read);
     /** Items in one packet. */
     static final int MOST = 200;
-    /** More rows are not shown. */
+    /** More rows do not show on the page, the others open below the model. */
     public static final int MOST_ROWS = 7;
+    /** More are not sent. */
+    private static final int ALL_ROWS = 64;
 
     /**
      * @param chance in a kill, empty if it depends on something
@@ -51,10 +55,12 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
      * @param kinds how many different items can come
      * @param why it does not come here
      * @param part which part of {@link Steps} shows it
+     * @param pieces as in {@link Drops.Row#pieces}
+     * @param isAlsoInPool as in {@link Drops.Row#isAlsoInPool}
      */
-    public record Row(String name, ItemStack icon, String note, Optional<Double> chance, int min, int max, int kinds, Optional<Why> why, int part) {
+    public record Row(String name, ItemStack icon, String note, Optional<Double> chance, int min, int max, int kinds, Optional<Why> why, int part, Optional<Drops.Pieces> pieces, boolean isAlsoInPool) {
         private static Row hidden(int part) {
-            return new Row("", ItemStack.EMPTY, "", Optional.empty(), 0, 0, 0, Optional.empty(), part);
+            return new Row("", ItemStack.EMPTY, "", Optional.empty(), 0, 0, 0, Optional.empty(), part, Optional.empty(), false);
         }
 
         public static int part(Drops.Row row) {
@@ -63,19 +69,19 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
     }
 
     public static MobDrops notReady(int mob) {
-        return new MobDrops(mob, false, false, 0, 1, List.of(), List.of(), 0, Optional.empty());
+        return new MobDrops(mob, false, false, 0, 1, List.of(), List.of(), 0, Optional.empty(), Optional.empty());
     }
 
     /** @param open whatever the player may not know yet is not in the packet */
-    public static List<MobDrops> of(int mob, boolean all, Drops drops, int open, Optional<Here.View> here) {
+    public static List<MobDrops> of(int mob, boolean all, Drops drops, int open, Optional<Here.View> here, Optional<Range> power) {
         List<Line> lines = open < Steps.OWN_DROPS ? List.of() : drops.lines().stream().map(line -> new Line(line.item(), line.chance(), (int) line.amount().min(), (int) line.amount().max(), line.only(), line.made().items().size(), line.made().trims(), line.note(), line.why(), line.variants(), line.pool(), line.worn())).toList();
         List<Row> rows = new ArrayList<>();
         // A row whose table is missing has nothing to say to players. The numbers of the rows stay the ones on the server.
-        for (Drops.Row row : drops.rows()) if (rows.size() < MOST_ROWS) rows.add(open < Row.part(row) ? Row.hidden(Row.part(row))
-                : new Row(row.look().name(), icon(row), row.look().note().orElse(""), row.chance(), (int) row.amount().min(), (int) row.amount().max(), row.items().size(), row.why(), Row.part(row)));
+        for (Drops.Row row : drops.rows()) if (rows.size() < ALL_ROWS) rows.add(open < Row.part(row) ? Row.hidden(Row.part(row))
+                : new Row(row.look().name(), icon(row), row.look().note().orElse(""), row.chance(), (int) row.amount().min(), (int) row.amount().max(), row.items().size(), row.why(), Row.part(row), row.pieces(), row.isAlsoInPool()));
         List<List<Line>> parts = split(lines);
         List<MobDrops> packets = new ArrayList<>();
-        for (int i = 0; i < parts.size(); i++) packets.add(new MobDrops(mob, true, all, i, parts.size(), parts.get(i), i == 0 ? rows : List.of(), open, here));
+        for (int i = 0; i < parts.size(); i++) packets.add(new MobDrops(mob, true, all, i, parts.size(), parts.get(i), i == 0 ? rows : List.of(), open, here, open < Steps.COMMON_ROWS ? Optional.empty() : power));
         return packets;
     }
 
@@ -128,10 +134,15 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
             to.writeVarInt(row.max);
             to.writeVarInt(row.kinds);
             to.writeOptional(row.why, Why.STREAM_CODEC);
-            to.writeByte(row.part);
+            to.writeByte(row.part | (row.isAlsoInPool ? 16 : 0) | (row.pieces.isPresent() ? 32 : 0));
+            row.pieces.ifPresent(pieces -> {
+                to.writeVarInt(pieces.count());
+                to.writeVarInt(pieces.most());
+            });
         }
         to.writeVarInt(open);
         to.writeOptional(here, (out, one) -> Here.View.STREAM_CODEC.encode(to, one));
+        to.writeOptional(power, Range.STREAM_CODEC);
     }
 
     private static MobDrops read(RegistryFriendlyByteBuf from) {
@@ -146,9 +157,17 @@ public record MobDrops(int mob, boolean ready, boolean all, int part, int parts,
             lines.add(new Line(item, chance, min, max, (flags & 1) != 0, from.readVarInt(), (flags & 2) != 0, from.readUtf(), from.readOptional(Why.STREAM_CODEC), List.copyOf(from.readList(FriendlyByteBuf::readUtf)), from.readVarInt(), Drops.Worn.values()[flags >> 2 & 3]));
         }
         List<Row> rows = new ArrayList<>();
-        for (int left = from.readVarInt(); left > 0; left--) rows.add(new Row(from.readUtf(), ItemStack.OPTIONAL_STREAM_CODEC.decode(from), from.readUtf(), chance(from), from.readVarInt(), from.readVarInt(), from.readVarInt(),
-                from.readOptional(Why.STREAM_CODEC), from.readByte()));
-        return new MobDrops(mob, ready, all, part, parts, List.copyOf(lines), List.copyOf(rows), from.readVarInt(), from.readOptional(in -> Here.View.STREAM_CODEC.decode(from)));
+        for (int left = from.readVarInt(); left > 0; left--) {
+            String name = from.readUtf();
+            ItemStack icon = ItemStack.OPTIONAL_STREAM_CODEC.decode(from);
+            String note = from.readUtf();
+            Optional<Double> chance = chance(from);
+            int min = from.readVarInt(), max = from.readVarInt(), kinds = from.readVarInt();
+            Optional<Why> why = from.readOptional(Why.STREAM_CODEC);
+            int flags = from.readByte();
+            rows.add(new Row(name, icon, note, chance, min, max, kinds, why, flags & 15, (flags & 32) == 0 ? Optional.empty() : Optional.of(new Drops.Pieces(from.readVarInt(), from.readVarInt())), (flags & 16) != 0));
+        }
+        return new MobDrops(mob, ready, all, part, parts, List.copyOf(lines), List.copyOf(rows), from.readVarInt(), from.readOptional(in -> Here.View.STREAM_CODEC.decode(from)), from.readOptional(Range.STREAM_CODEC));
     }
 
     @Override

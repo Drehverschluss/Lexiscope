@@ -1,0 +1,10 @@
+{
+  "entity": "cataclysm:royal_draugr",
+  "extra_drops": [
+    {
+      "item": "cataclysm:draugr_head",
+      "chance": 0,
+      "note": "lexiscope.drop.charged_creeper"
+    }
+  ]
+}

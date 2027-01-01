@@ -129,6 +129,11 @@ final class DynamicDifficultySource implements StrengthSource {
         return List.of(new Bonus("level", name, Component.translatable("lexiscope.screen.level"), false, one -> LevelingAPI.setAndUpdateLevel(one, now.level())));
     }
 
+    @Override
+    public void setLevel(Mob mob, int level) {
+        if (LevelingAPI.canHaveLevel(mob)) LevelingAPI.setAndUpdateLevel(mob, level);
+    }
+
     /** These two change every hit of the mob, also one whose damage is fixed in its code ({@code LivingEntityMixin} of the mod). */
     @Override
     public double hit(Mob mob, double damage) {

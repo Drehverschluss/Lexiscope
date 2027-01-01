@@ -18,5 +18,10 @@
     {
       "type": "summoned"
     }
+  ],
+  "extra_drops": [
+    {
+      "item": "remnant_bosses:ossukage_sword"
+    }
   ]
 }

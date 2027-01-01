@@ -243,7 +243,7 @@ final class DropTests {
 
     /** The names of the items that share a line, lines with a single item are left out. */
     private static List<List<String>> groups(Drops drops) {
-        List<MobDrops.Line> lines = MobDrops.of(0, false, drops, Steps.EVERYTHING, Optional.empty()).getFirst().lines();
+        List<MobDrops.Line> lines = MobDrops.of(0, false, drops, Steps.EVERYTHING, Optional.empty(), Optional.empty()).getFirst().lines();
         return DropGroups.of(lines, IntStream.range(0, lines.size()).boxed().toList()).stream().filter(group -> group.size() > 1)
                 .map(group -> group.stream().map(i -> BuiltInRegistries.ITEM.getKey(lines.get(i).item().getItem()).getPath().replace("music_disc_", "")).sorted().toList()).sorted(Comparator.comparing(Object::toString)).toList();
     }
@@ -383,12 +383,12 @@ final class DropTests {
 
     private static void wire(GameTestHelper helper) {
         Drops drops = drops(helper, "filed");
-        MobDrops packet = MobDrops.of(7, false, drops, Steps.EVERYTHING, Optional.empty()).getFirst();
+        MobDrops packet = MobDrops.of(7, false, drops, Steps.EVERYTHING, Optional.empty(), Optional.empty()).getFirst();
         MobDrops back = sent(helper, MobDrops.STREAM_CODEC, packet);
         equal(back.rows().get(0).name() + back.rows().get(1).kinds(), "Books4", "rows");
         near(back.rows().get(1).chance(), (double) (float) 0.05, "chance");
         that(back.rows().get(2).chance().isEmpty(), "no chance");
-        MobDrops star = sent(helper, MobDrops.STREAM_CODEC, MobDrops.of(7, false, drops(helper, "minecraft:wither"), Steps.EVERYTHING, Optional.empty()).getFirst());
+        MobDrops star = sent(helper, MobDrops.STREAM_CODEC, MobDrops.of(7, false, drops(helper, "minecraft:wither"), Steps.EVERYTHING, Optional.empty(), Optional.empty()).getFirst());
         that(star.lines().getFirst().item().is(Items.NETHER_STAR) && star.lines().getFirst().only() && star.lines().getFirst().makes() == 1, "line");
         equal(sent(helper, DropItems.STREAM_CODEC, DropItems.of(7, 1, drops.rows().get(1)).getFirst()).filters(), List.of("Blue", "Trims"), "filters");
         LootView view = LootView.of(7, drops, table -> 2);

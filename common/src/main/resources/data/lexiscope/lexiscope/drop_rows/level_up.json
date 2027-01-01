@@ -1,0 +1,6 @@
+{
+  "needs_mod": "dynamic_difficulty",
+  "name": "lexiscope.row.level_up",
+  "order": 90,
+  "table": "dynamic_difficulty:inject/level_based_drops"
+}

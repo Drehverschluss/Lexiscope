@@ -109,8 +109,9 @@ final class TablePanel extends Panel {
         for (int i = scroller.at(); i < Math.min(entries.size(), scroller.at() + rows); i++) {
             TableEntry entry = entries.get(i);
             int y = top + (i - scroller.at()) * height, name = y + (height - canvas.line - letters) / 2, id = name + letters - canvas.small.capitals(), middle = y + (height - canvas.line - canvas.text.capitals()) / 2, wide = weight - canvas.size(60) - x;
-            canvas.item(entry.item(), new Canvas.Rect(body.x(), y, icon, height - canvas.line), dot);
+            canvas.icon(entry.item(), new Canvas.Rect(body.x(), y, icon, height - canvas.line), dot);
             canvas.tip(new Canvas.Rect(body.x(), y, icon, height), entry.item());
+            canvas.pick(new Canvas.Rect(body.x(), y, icon, height), entry.item());
             canvas.text(canvas.fit(name(entry), wide, canvas.text), x, name, canvas.text, StyleColor.LEATHER_TEXT);
             String fitting = canvas.fit(entry.id(), wide, canvas.small);
             canvas.text(fitting, x, id, canvas.small, StyleColor.LEATHER_ID);

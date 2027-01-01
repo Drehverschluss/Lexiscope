@@ -151,6 +151,8 @@ Everything Lexiscope finds on its own can be changed with a data pack. `/reload`
 | `hits` | For mobs whose hits are not simply their attack damage, a list with one entry for every kind of hit: `times` the attack damage and `plus` something (numbers, or `min` and `max`). `attack_damage` is the attack damage of a small or young one, `"whole": true` cuts off the decimals. With `"times": 0` the damage is fixed. Unlike `attack_damage` in `base_attributes`, bonuses of other mods are counted in correctly |
 | `hidden` | `true` leaves the mob out |
 | `loot_tables` | More tables that belong to the boss, for example the chest it leaves behind. They add to its own table |
+| `only_own_loot` | `true` for a mob that rolls its table by itself without the game noticing. It then drops nothing it wears and nothing that scripts add to dying mobs |
+| `late_loot` | `true` if the loot only comes long after the death. The game then no longer knows who it was, so what needs a killer does not count |
 | `extra_drops` | Items that are in no table because code gives them, like the nether star: a list of `item`, `chance` (1 if missing), `count` (a number or `min` and `max`), `note`, a few words or a translation key, and `equipment`. With the chance 0 it shows without a number, for what never comes in a usual kill. `"equipment": "always"` or `"sometimes"` marks what the mob wears or holds, the chance is then the one in a kill. It replaces what Lexiscope finds itself for this item |
 | `accepted` | What `/lexiscope check` should not complain about, for example `["empty_table"]`. The words are in its file |
 | `model` | Corrects the picture: `scale` (1 is normal), `offset` as `[right, up]` in blocks, and `rotation` in degrees |
@@ -209,7 +211,7 @@ Tags look like all tags of the game, for example `data/lexiscope/tags/entity_typ
 - A file with the name of a built-in style, like `assets/lexiscope/lexiscope/styles/hudscope.json`, only changes what it contains.
 - A file that is broken is left out. If the chosen style is gone, the original one is used until it is back.
 
-**Lines for "Chance per kill":** Lexiscope has none of its own, they are up to your pack. One file per line in `data/<namespace>/lexiscope/drop_rows/`. The line shows for every boss or mob that rolls this table, and the chance comes from there, so you never write it twice.
+**Lines for "Chance per kill":** they are up to your pack. Lexiscope only brings its own ones for the loot of other mods, see [Mod compatibility](#mod-compatibility). One file per line in `data/<namespace>/lexiscope/drop_rows/`. The line shows for every boss or mob that rolls this table, and the chance comes from there, so you never write it twice.
 
 ```json
 {
@@ -222,7 +224,7 @@ Tags look like all tags of the game, for example `data/lexiscope/tags/entity_typ
 }
 ```
 
-`name`, `note` and the names of filters can be translation keys or plain text. Only `name` and `table` are required. With `"rare": true` the line belongs to the last step if players unlock mobs by kills. A boss or mob shows at most 7 lines.
+`name`, `note` and the names of filters can be translation keys or plain text. `name` is required, and either `table` or `items`, a list of ids and tags: then the line collects every pool that only has such items. With `"rare": true` the line belongs to the last step if players unlock mobs by kills. Seven lines fit on the page, a click on "+3 more" shows the rest. `"needs_mod": "somemod"` works in all of these files and skips them without this mod.
 
 **Loot for several bosses**, for example a whole tier: `data/<namespace>/lexiscope/drop_sources/<name>.json`. Lexiscope only shows this table, rolling it is up to your pack.
 
@@ -250,7 +252,7 @@ Tags look like all tags of the game, for example `data/lexiscope/tags/entity_typ
 }
 ```
 
-`model` is the mob that is shown. `members` are ids or tags, and `marker` tells which of them count: `persistent_data` is a name in the data mods keep on a mob, `tag` one from `/tag`. One of both is required. All texts can be translation keys. A kill counts for the mob itself and for the special entry.
+`model` is the mob that is shown. `members` are ids or tags, and `marker` tells which of them count: `persistent_data` is a name in the data mods keep on a mob, `tag` one from `/tag`, `saved_data` a name in everything the game saves about it. Either `members` or `marker` is required. All texts can be translation keys. A kill counts for the mob itself and for the special entry.
 
 **Rules for loot that a script gives to all hostile mobs:** `data/<namespace>/lexiscope/drop_rules/<name>.json`. Lexiscope only shows them, one line for each row.
 
@@ -270,14 +272,30 @@ Tags look like all tags of the game, for example `data/lexiscope/tags/entity_typ
 
 | Field | Meaning |
 |---|---|
-| `chance` | For every source: `normal` is every hostile mob that is no boss, the others are the `rule_source` of special entries. `chance_of` takes the chances of another row |
-| `table` or `pools` | What can come: a loot table, or tags whose items are equally likely |
+| `chance` | For every source: `normal` is every hostile mob that is no boss, `boss` and `miniboss` are bosses, the others are the `rule_source` of special entries. `chance_of` takes the chances of another row |
+| `table` or `pools` | What can come: a loot table, or tags whose items are equally likely. With several pools, `"pick": "item"` means that all items of all of them are equally likely, `"pick": "pool"` that first a pool is chosen by its `weight`. `without` leaves items out |
+| `kinds` | Like `pools` with `"pick": "pool"`, for example weapons, armor and jewelry, each with `tag`, `weight` and `max`, the best stage there is of it |
+| `stage` | What `%s` in the names of tables and tags stands for: `by_level` like `{ "1": 1, "25": 2 }`, `by_world_tier` like `[1, 1, 2, 3]` from no World Tier on, the better one counts. `one_lower` is the chance for one stage less |
+| `world_tier` | `true` multiplies the chance with the number for the World Tier in `world_tier_factor` of the file, like `[1, 1, 1.25, 1.5, 2, 2.5]` |
+| `one_of_chest` | `true` if the script opens the table like a chest and takes one stack of it |
 | `places` | Only there, each with `structures`, `biomes` or `dimension`, a `table` and a `chance`. The first one that fits counts. `sources` says who has the row, `normal` if it is missing |
 | `where` | A few words for everybody who is somewhere else. Without them Lexiscope names the place itself |
 | `from_level`, `or_world_tier` | Only from this level of the mob on (Dynamic Difficulty), or from this World Tier on (Apotheosis, 1 is Haven and 5 is Pinnacle). Without these mods such rows show as "not here" |
 | `name`, `icon`, `order`, `note`, `filters`, `rare` | As in `drop_rows`. Without a name the key `lexiscope.row.<namespace>.<id>` is used |
 
-A row that can't be used only loses itself, and `/lexiscope check` names it.
+A row that can't be used only loses itself, and `/lexiscope check` names it. What the check finds outside of single mobs can be accepted in such a file as well, for example `"accepted": ["unknown_modifier somemod:name"]`.
+
+**The Power Level** of Dungeon Difficulty, if a script of your pack sets it on everything that drops. The highest number counts, and it shows next to the tier of a boss or behind "Here:" for other mobs:
+
+```json
+{
+  "power_level": {
+    "by_level": { "1": 1, "20": 2, "40": 3 },
+    "at_least": ["world_tier", "zone"],
+    "bosses": { "by_tier": { "3": 4, "6": { "min": 7, "max": 8 } }, "at_least": [{ "of": "world_tier", "plus": 1 }] }
+  }
+}
+```
 
 The same file can tell Lexiscope that a script gives bosses more health for every player on the server: `"boss_health": { "per_player": 0.05, "most_players": 5, "modifier": "mypack:boss_health" }`. `modifier` is the id of the attribute modifier the script uses, so the bonus is not counted twice. Lexiscope only shows it, the script has to do it.
 
@@ -291,7 +309,16 @@ All of them are optional. If one is missing or its version doesn't fit, only thi
 |---|---|---|
 | Dynamic Difficulty | 1.3.8 | The level of a mob or boss and what it adds to health, armor and damage |
 | Dungeon Difficulty | 3.9.2 | The bonus of dungeons and dimensions and the one for more players. Also works with Dungeon Difficulty Addition 2.6.0 |
-| Apotheosis | 8.9.1 | The bonus of your World Tier, and what elites and invaders have at least |
+| Apotheosis | 8.9.1 | The bonus of your World Tier, and what elites and invaders have at least. Gems, gear with affixes, and what elites and invaders drop |
+| Loot Integrations | 4.9 | How many items come from which pool, and everything that can be in it |
+| RPG Series (Spell Engine) | 1.10.9 | Its weapons, armor and jewelry as one line |
+| Flaskborne | 0.3.1 | Flasks, shards and affix templates |
+| Brutal Bosses, Renegades | 8.7, 0.1.0 | Entries of their own with everything they can wear |
+| Bosses of Mass Destruction | 1.3.3 | The death chests of Gauntlet and Obsidilith, and the Soul Star |
+| Advanced Loot Info | 3.1.0 | JEI also names the bosses that get an item from the files of a data pack |
+| JEI | 19.76 | A click on an item opens its recipes, and the keys of JEI work on it. Esc leads back to the same place |
+
+Elites, Invaders, Brutal Bosses and Renegades have special entries that only show if the mod is there. Loot modifiers of NeoForge are read as well (`neoforge:add_table`). If a mod has a kind of its own, Lexiscope shows the item or table it names without a number, and never guesses one. Dynamic Difficulty adds its level-up items to the drops.
 
 Lexiscope has files with the place, the way to summon or wake them, and short tips for the bosses of these mods: L_Ender's Cataclysm, Mowzie's Mobs, Bosses of Mass Destruction, Alex's Mobs, Remnant Bosses, Loot & Explore, Deeper and Darker, and Friends & Foes. They have no tier, because that is up to your pack. A data pack always wins over them.
 
@@ -323,7 +350,7 @@ Requires Java 21. Gradle 9.2.1 (wrapper), ModDevGradle, NeoForge 21.1.
 
 ### Testing
 
-1. `./gradlew :neoforge:runGameTestServer` runs all fixed tests without a window (about 30 seconds). One of them lets every vanilla mob really appear 60 times and compares health, armor and damage with what Lexiscope shows. Another one rolls the loot table of every mob in all its sizes and colors 20,000 times and compares it with the calculated chances. A third one lets every vanilla mob appear and really die, and compares everything it drops, also its equipment. The contrast of every text in all four styles is calculated as well, at the worst spot of the picture behind it. `-Plexiscope.kills=20000` lets them die more often, `-Plexiscope.only=drops` only runs the tests whose name begins like that, and `-Plexiscope.files=<folder>` also reads all boss files of Boss Checklist Additions in that folder. With `-Plexiscope.mods=<folders>` the jars of these folders in `libs/` are loaded as well, then `-Plexiscope.only=compat` compares the calculated values with real mobs in the Overworld, the Nether and dungeons, for several World Tiers and for one and two players. All other tests expect plain Minecraft.
+1. `./gradlew :neoforge:runGameTestServer` runs all fixed tests without a window (about 30 seconds). One of them lets every vanilla mob really appear 60 times and compares health, armor and damage with what Lexiscope shows. Another one rolls the loot table of every mob in all its sizes and colors 20,000 times and compares it with the calculated chances. A third one lets every vanilla mob appear and really die, and compares everything it drops, also its equipment. The contrast of every text in all four styles is calculated as well, at the worst spot of the picture behind it. `-Plexiscope.kills=20000` lets them die more often, `-Plexiscope.only=drops` only runs the tests whose name begins like that, and `-Plexiscope.files=<folder>` also reads all boss files of Boss Checklist Additions in that folder. With `-Plexiscope.mods=<folders>` the jars of these folders in `libs/` are loaded as well, then `-Plexiscope.only=compat` compares the calculated values with real mobs in the Overworld, the Nether and dungeons, for several World Tiers and for one and two players. With loot mods, `-Plexiscope.only=loot` compares the drops of mobs and bosses, `groups` the special entries, and `world` lets bosses die in the world with their animations and chests. All other tests expect plain Minecraft.
 2. `runServer` starts up to "Done", the log says how many bosses and mobs were found. Then try `/lexiscope list`.
 3. `runClient`: open a world and press N.
 

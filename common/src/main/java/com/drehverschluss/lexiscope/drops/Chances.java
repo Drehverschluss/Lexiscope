@@ -62,6 +62,29 @@ final class Chances {
         return limited;
     }
 
+    /** Adds a share of other chances, for things of which only one happens. */
+    static double[] plus(double[] of, double[] other, double share) {
+        double[] both = Arrays.copyOf(of, Math.max(of.length, other.length));
+        for (int i = 0; i < other.length; i++) both[i] += other[i] * share;
+        return both;
+    }
+
+    /** Whatever is missing to 1 is nothing. */
+    static double[] whole(double[] of) {
+        double[] whole = of.clone();
+        double rest = 1;
+        for (int i = 1; i < whole.length; i++) rest -= whole[i];
+        whole[0] = Math.max(0, rest);
+        return whole;
+    }
+
+    /** How many stacks so many items are. */
+    static double[] stacks(double[] of, int size) {
+        double[] stacks = new double[(of.length - 1 + size - 1) / size + 1];
+        for (int i = 0; i < of.length; i++) stacks[(i + size - 1) / size] += of[i];
+        return stacks;
+    }
+
     static double average(double[] of) {
         double sum = 0;
         for (int i = 1; i < of.length; i++) sum += i * of[i];

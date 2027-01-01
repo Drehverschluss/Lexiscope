@@ -98,7 +98,10 @@ final class DropsPage {
         else {
             hover(new Canvas.Rect(body.x(), y, room, letters.capitals()), List.of(Component.translatable("lexiscope.screen.drops.per_kill.hover")));
             y = here(drops, title(perKill, y, true));
-            for (int i : rows) y = isHidden(drops, drops.rows().get(i)) ? hidden(drops.rows().get(i).part(), y) : row(drops.rows().get(i), i, y);
+            // Nobody needs "+1 more" where the one would fit as well.
+            int most = rows.size() > MobDrops.MOST_ROWS && tables.isEmpty() ? MobDrops.MOST_ROWS - 1 : rows.size();
+            for (int i : rows.subList(0, most)) y = isHidden(drops, drops.rows().get(i)) ? hidden(drops.rows().get(i).part(), y) : row(drops.rows().get(i), i, y);
+            if (rows.size() > most) y = moreRows(drops, rows.subList(most, rows.size()), y);
             // The least important things last, so that the rows can be seen without scrolling.
             y += canvas.size(12);
             if (tables.isEmpty()) y = also.isEmpty() ? y : icons(drops, also, y);
@@ -124,8 +127,15 @@ final class DropsPage {
 
     /** Only there if something would be different at another place. */
     private int here(MobDrops drops, int y) {
+        String power = drops.power().map(level -> ScreenTexts.range(level, locale)).orElse("");
+        if (mob.boss() && !power.isEmpty()) {
+            String level = ScreenTexts.text("drops.power", power), text = mob.tier() > 0 ? ScreenTexts.text("tier", mob.tier()) + ", " + level : level;
+            hover(new Canvas.Rect(body.x(), y - canvas.size(6), canvas.width(text, canvas.small), canvas.small.capitals() + canvas.size(8)), List.of(Component.translatable("lexiscope.screen.drops.power.hover")));
+            return canvas.paragraph(text, body.x(), y - canvas.size(2), body.width(), canvas.small, StyleColor.PAGE_NOTE) + canvas.size(4);
+        }
         if (drops.here().isEmpty()) return y;
-        return canvas.paragraph(ScreenTexts.here(drops.here().get(), locale), body.x(), y - canvas.size(2), body.width(), canvas.small, StyleColor.PAGE_NOTE) + canvas.size(4);
+        String here = ScreenTexts.here(drops.here().get(), locale) + (power.isEmpty() ? "" : " " + ScreenTexts.text("here.power", power));
+        return canvas.paragraph(here, body.x(), y - canvas.size(2), body.width(), canvas.small, StyleColor.PAGE_NOTE) + canvas.size(4);
     }
 
     private static boolean isHidden(MobDrops drops, MobDrops.Row row) {
@@ -247,8 +257,11 @@ final class DropsPage {
         if (which.size() > fit) fit = (body.right() - x - canvas.size(50)) / step;
         for (int i : which.subList(0, Math.min(fit, which.size()))) {
             Canvas.Rect one = new Canvas.Rect(x, y, size, height);
-            canvas.item(drops.lines().get(i).item(), one, dot);
-            if (canvas.isOver(body)) canvas.tip(one, drops.lines().get(i).item());
+            canvas.icon(drops.lines().get(i).item(), one, dot);
+            if (canvas.isOver(body)) {
+                canvas.tip(one, drops.lines().get(i).item());
+                canvas.pick(one, drops.lines().get(i).item());
+            }
             x += step;
         }
         if (which.size() > fit) canvas.text("+" + (which.size() - fit), x, middle, canvas.text, StyleColor.PAGE_ID);
@@ -305,23 +318,75 @@ final class DropsPage {
         return ScreenTexts.whyAll(why).stream().<Component>map(Component::literal).toList();
     }
 
+    /** What is behind a row, for everybody who does not look at loot tables. Null without items. */
+    private ItemsPanel panel(MobDrops.Row row, int index) {
+        if (row.kinds() == 0) return null;
+        String below = behind(row), note = note(row);
+        boolean all = host.showsTables();
+        return new ItemsPanel("row/" + index, ScreenTexts.words(row.name()), below.isEmpty() || note.isEmpty() ? below + note : below + ", " + note, this::chance, ScreenTexts.text("drops.sometimes"),
+                () -> ClientDrops.items(mob.key(), What.ROW, index, all).map(items -> new ItemsPanel.Content(items.items(), items.filters())));
+    }
+
+    private String behind(MobDrops.Row row) {
+        boolean isCertain = row.chance().isPresent() && row.chance().get() > 0.99999;
+        return row.chance().map(chance -> isCertain ? value(row) : ScreenTexts.text("drops.per_kill_short", chance(chance))).orElse(row.why().isPresent() || row.pieces().isPresent() ? value(row) : "");
+    }
+
+    private static String number(MobDrops.Row row) {
+        return row.min() == row.max() ? String.valueOf(row.min()) : row.min() + "–" + row.max();
+    }
+
+    private static String note(MobDrops.Row row) {
+        if (row.why().isPresent()) return ScreenTexts.why(row.why().get());
+        if (!row.note().isEmpty()) return ScreenTexts.words(row.note());
+        if (row.pieces().isPresent()) return row.pieces().get().most() > 0 ? ScreenTexts.text("drops.pool_most", row.pieces().get().most()) : "";
+        return row.kinds() > 1 ? ScreenTexts.text("drops.one_of", row.kinds()) : "";
+    }
+
+    private String value(MobDrops.Row row) {
+        boolean isAway = row.why().isPresent();
+        if (isAway) return row.why().get().kind().isPlace ? ScreenTexts.text("drops.not_here") : "–";
+        if (row.pieces().isPresent()) return row.pieces().get().count() == 1 ? ScreenTexts.text("drops.pool_item") : ScreenTexts.text("drops.pool_items", row.pieces().get().count());
+        if (row.kinds() == 0) return ScreenTexts.text("drops.missing");
+        // With a certain row only the number says something.
+        return row.chance().isPresent() && row.chance().get() > 0.99999 && row.max() > 1 ? ScreenTexts.text("drops.pieces", number(row)) : row.chance().map(this::chance).orElse("–");
+    }
+
+    /** The last ones open in place of the list, each with its items behind it. */
+    private int moreRows(MobDrops drops, List<Integer> which, int y) {
+        int height = canvas.size(30);
+        Canvas.Rect place = new Canvas.Rect(body.x(), y, body.width(), height);
+        back(place, host.open().equals("more/rows"), true);
+        canvas.text(ScreenTexts.text("drops.more", which.size()), body.x() + canvas.size(46), y + (height - canvas.text.capitals()) / 2, canvas.text, StyleColor.PAGE_ID);
+        spot(place, () -> host.toggle(new RowsPanel("more/rows", which.stream().map(i -> {
+            MobDrops.Row row = drops.rows().get(i);
+            if (isHidden(drops, row)) return new RowsPanel.Line(ItemStack.EMPTY, "???", "", List.of(), null);
+            ItemsPanel items = panel(row, i);
+            return new RowsPanel.Line(row.icon(), ScreenTexts.words(row.name()), value(row), hover(row), items == null ? null : () -> host.open(items));
+        }).toList())));
+        return place.bottom();
+    }
+
+    private List<Component> hover(MobDrops.Row row) {
+        boolean isAway = row.why().isPresent(), isCertain = row.chance().isPresent() && row.chance().get() > 0.99999;
+        List<Component> hover = new ArrayList<>(row.why().map(DropsPage::names).orElse(List.of()));
+        if (row.pieces().isPresent()) {
+            hover.add(Component.translatable("lexiscope.screen.drops.pool.hover"));
+            if (row.pieces().get().most() > 0) hover.add(Component.translatable("lexiscope.screen.drops.pool.most.hover" + (mob.boss() ? "" : ".mob"), row.pieces().get().most()));
+        } else if (row.chance().isEmpty() && row.kinds() > 0 && !isAway) hover.add(Component.translatable("lexiscope.screen.drops.sometimes"));
+        if (!isCertain && !isAway && row.max() > 1 && row.pieces().isEmpty()) hover.add(Component.translatable("lexiscope.screen.drops.if_any", number(row)));
+        if (row.isAlsoInPool() && !isAway) hover.add(Component.translatable("lexiscope.screen.drops.also_in_pool.hover"));
+        return hover;
+    }
+
     private int row(MobDrops.Row row, int index, int y) {
         Optional<LootView.Row> table = tables.filter(view -> index < view.rows().size()).map(view -> view.rows().get(index));
-        boolean isAway = row.why().isPresent(), isMissing = row.kinds() == 0 && !isAway, isCertain = row.chance().isPresent() && row.chance().get() > 0.99999;
-        String note = isAway ? ScreenTexts.why(row.why().get()) : row.note().isEmpty() ? row.kinds() > 1 ? ScreenTexts.text("drops.one_of", row.kinds()) : "" : ScreenTexts.words(row.note());
-        String number = row.min() == row.max() ? String.valueOf(row.min()) : row.min() + "–" + row.max();
-        // With a certain row only the number says something.
-        String value = isAway ? row.why().get().kind().isPlace ? ScreenTexts.text("drops.not_here") : "–" : isMissing ? ScreenTexts.text("drops.missing") : isCertain && row.max() > 1 ? ScreenTexts.text("drops.pieces", number) : row.chance().map(this::chance).orElse("–");
-        String key = "row/" + index, name = ScreenTexts.words(row.name());
-        List<Component> hover = new ArrayList<>(row.why().map(DropsPage::names).orElse(List.of()));
-        if (!isCertain && !isAway && row.max() > 1) hover.add(Component.translatable("lexiscope.screen.drops.if_any", number));
-        if (row.chance().isEmpty() && !isMissing && !isAway) hover.add(Component.translatable("lexiscope.screen.drops.sometimes"));
+        String key = "row/" + index;
+        List<Component> hover = hover(row);
         if (table.isEmpty() && row.kinds() > 0) hover.add(Component.translatable("lexiscope.screen.drops.row.hover"));
-        String below = row.chance().map(chance -> isCertain ? value : ScreenTexts.text("drops.per_kill_short", chance(chance))).orElse(isAway ? value : "");
-        boolean all = host.showsTables();
-        Runnable click = table.isPresent() ? () -> host.toggle(table(key, table.get().table(), LootOrigin.OWN, inside(table.get())))
-                : row.kinds() == 0 ? null : () -> host.toggle(new ItemsPanel(key, name, below.isEmpty() || note.isEmpty() ? below + note : below + ", " + note, this::chance, ScreenTexts.text("drops.sometimes"), () -> ClientDrops.items(mob.key(), What.ROW, index, all).map(items -> new ItemsPanel.Content(items.items(), items.filters()))));
-        return entry(new Entry(key, row.icon(), false, name, "", note, value, table.map(LootView.Row::table).orElse(""), true, table.isPresent() && table.get().problems() > 0, canvas.size(36), false, isAway, hover, click), y);
+        ItemsPanel items = panel(row, index);
+        Runnable click = table.isPresent() ? () -> host.toggle(table(key, table.get().table(), LootOrigin.OWN, inside(table.get()))) : items == null ? null : () -> host.toggle(items);
+        return entry(new Entry(key, row.icon(), false, ScreenTexts.words(row.name()), "", note(row), value(row), table.map(LootView.Row::table).orElse(""), true, table.isPresent() && table.get().problems() > 0, canvas.size(36), false, row.why().isPresent(), hover, click), y);
     }
 
     /**
@@ -360,8 +425,7 @@ final class DropsPage {
 
         int dot = canvas.itemDot(), x = body.x() + Math.max(canvas.size(46), canvas.size(10) + 16 * dot), top = y + (height - canvas.line - letters) / 2, right = body.right() - canvas.size(4), middle = y + (height - canvas.line - canvas.text.capitals()) / 2;
         Canvas.Rect icon = new Canvas.Rect(body.x() + canvas.size(4), y, 16 * dot, height - canvas.line);
-        if (entry.isDrop) canvas.item(entry.icon, icon, dot);
-        else canvas.icon(entry.icon, icon, dot);
+        canvas.icon(entry.icon, icon, dot);
         if (entry.isFaint && !entry.icon.isEmpty()) canvas.veil(icon, StyleColor.PAGE_FADE);
         // The words before the value stand below each other, unless a value needs more room.
         int end = Math.min(body.right() - canvas.size(62), right - canvas.width(entry.value, canvas.text) - canvas.size(12));
@@ -383,7 +447,11 @@ final class DropsPage {
         int second = top + letters - canvas.small.capitals();
         if (isTwo && entry.isId) id(entry.below, x, second, body.right() - x, entry.isBad);
         else if (isTwo) canvas.text(canvas.fit(entry.below, body.right() - x, canvas.small), x, second, canvas.small, entry.isFaint ? StyleColor.PAGE_FAINT : StyleColor.PAGE_NOTE);
-        if (entry.isDrop && canvas.isOver(body) && canvas.tip().isEmpty()) canvas.tip(new Canvas.Rect(place.x(), y, end - place.x(), height), entry.icon);
+        if (entry.isDrop && canvas.isOver(body) && canvas.tip().isEmpty()) {
+            canvas.tip(new Canvas.Rect(place.x(), y, end - place.x(), height), entry.icon);
+            // The rest of the line has a click of its own.
+            canvas.pick(entry.click == null ? new Canvas.Rect(place.x(), y, end - place.x(), height) : new Canvas.Rect(place.x(), y, icon.right() - place.x(), height), entry.icon);
+        }
         List<Component> hover = new ArrayList<>(entry.hover);
         if (isTwo && !entry.isId && !canvas.fits(entry.below, body.right() - x, canvas.small)) {
             hover.addFirst(Component.literal(entry.below));

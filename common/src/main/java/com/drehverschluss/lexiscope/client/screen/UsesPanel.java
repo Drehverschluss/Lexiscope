@@ -43,11 +43,13 @@ final class UsesPanel extends Panel {
             Canvas.Rect place = new Canvas.Rect(body.x() + (i - first) % COLUMNS * (width + gap), body.y() + (i - first) / COLUMNS * (height + gap), width, height);
             canvas.box(place, StyleColor.GRID_FILL, StyleColor.GRID_BORDER);
             int dot = canvas.itemDot(), icon = 16 * dot, pad = canvas.size(10);
-            canvas.item(made.get(i), new Canvas.Rect(place.x() + pad, place.y(), icon, height), dot);
+            canvas.icon(made.get(i), new Canvas.Rect(place.x() + pad, place.y(), icon, height), dot);
             canvas.linesIn(name(made.get(i)), new Canvas.Rect(place.x() + 2 * pad + icon, place.y(), width - 3 * pad - icon, height), 2, StyleColor.GRID_TEXT);
             canvas.tip(place, made.get(i));
+            canvas.pick(place, made.get(i));
         }
         String gives = known.stream().flatMap(one -> one.gives().stream()).map(one -> one.getCount() + " " + name(one)).collect(Collectors.joining(", "));
-        if (!gives.isEmpty()) foot(canvas, foot, "", StyleColor.LEATHER_NOTE, ScreenTexts.text("drops.gives", gives));
+        String keys = ScreenTexts.recipeKeys();
+        if (!gives.isEmpty() || !keys.isEmpty()) foot(canvas, foot, keys, StyleColor.LEATHER_NOTE, gives.isEmpty() ? "" : ScreenTexts.text("drops.gives", gives));
     }
 }

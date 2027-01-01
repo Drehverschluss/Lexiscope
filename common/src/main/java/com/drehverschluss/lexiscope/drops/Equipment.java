@@ -38,8 +38,9 @@ final class Equipment {
      * @param worn never {@link Drops.Worn#NO} for what is put on
      * @param chance in a kill, empty if only some have it
      * @param why it is only there in a special case
+     * @param slot null if it can be in several
      */
-    record Piece(Kind kind, Drops.Worn worn, Optional<Double> chance, Optional<Why> why) {}
+    record Piece(Kind kind, Drops.Worn worn, Optional<Double> chance, Optional<Why> why, @Nullable EquipmentSlot slot) {}
 
     private record Place(EquipmentSlot slot, Kind kind) {}
 
@@ -55,7 +56,7 @@ final class Equipment {
         try {
             if (mob instanceof MobAccessor access && equipsItself(mob.getClass())) pieces.addAll(worn(mob, access));
             if (mob instanceof PatrollingMonster one && one.canBeLeader()) {
-                pieces.add(new Piece(Kind.of(Raid.getLeaderBannerInstance(mob.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN))), Drops.Worn.NO, Optional.empty(), Optional.of(Why.CAPTAIN)));
+                pieces.add(new Piece(Kind.of(Raid.getLeaderBannerInstance(mob.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN))), Drops.Worn.NO, Optional.empty(), Optional.of(Why.CAPTAIN), EquipmentSlot.HEAD));
             }
         } catch (RuntimeException | LinkageError e) {
             Constants.LOG.warn("Lexiscope: nothing about the equipment of {}, its mod throws an error: {}", mob.getType().getDescriptionId(), e.toString());
@@ -98,7 +99,7 @@ final class Equipment {
         seen.forEach((place, one) -> {
             if (one.isSame && one.chance <= 0) return; // it keeps that, like the sword of a vex
             boolean isAlways = one.times == tries && one.isSame;
-            pieces.add(new Piece(place.kind, isAlways ? Drops.Worn.ALWAYS : Drops.Worn.of(place.slot), isAlways ? Optional.of(Math.min(1.0, one.chance)) : Optional.empty(), Optional.empty()));
+            pieces.add(new Piece(place.kind, isAlways ? Drops.Worn.ALWAYS : Drops.Worn.of(place.slot), isAlways ? Optional.of(Math.min(1.0, one.chance)) : Optional.empty(), Optional.empty(), place.slot));
         });
         return pieces;
     }

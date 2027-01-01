@@ -51,9 +51,16 @@ public final class ScreenTexts {
         return text(entry.boss() ? key : key + ".mob");
     }
 
-    /** What files call a name can be a translation key or already the text. */
+    /** What files call a name can be a translation key or already the text. A value for the text can stand behind the key: {@code some.key|50%}. */
     public static String words(String keyOrText) {
+        int end = keyOrText.indexOf('|');
+        if (end > 0 && Language.getInstance().has(keyOrText.substring(0, end))) return Component.translatable(keyOrText.substring(0, end), keyOrText.substring(end + 1)).getString();
         return Language.getInstance().getOrDefault(keyOrText);
+    }
+
+    /** The keys for recipes, empty if no mod shows any. */
+    public static String recipeKeys() {
+        return RecipeViewer.get().map(viewer -> text("item.recipes", viewer.key(false).getString(), viewer.key(true).getString())).orElse("");
     }
 
     public static List<Component> copyHint(String id) {

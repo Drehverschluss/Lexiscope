@@ -1,5 +1,6 @@
 package com.drehverschluss.lexiscope.test;
 
+import com.drehverschluss.lexiscope.Names;
 import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
@@ -78,6 +79,11 @@ public final class TestList {
         }));
     }
 
+    /** One that takes time and says itself when it is done. */
+    static void addLong(String name, int ticks, Consumer<GameTestHelper> test) {
+        if (name.startsWith(System.getProperty("lexiscope.only", ""))) TESTS.add(new TestFunction("lexiscope_" + name, name, TestMod.ID + ":empty", ticks, 0, true, test));
+    }
+
     @GameTestGenerator
     public static Collection<TestFunction> tests() {
         TESTS.clear();
@@ -85,6 +91,7 @@ public final class TestList {
         add("files_broken_ones_only_lose_themselves", helper -> brokenFiles());
         add("files_later_ones_replace_single_fields", TestList::severalFiles);
         add("files_of_boss_checklist_additions", helper -> oldFiles());
+        add("names_of_mods_without_version", helper -> modNames());
         add("find_tag_before_file", helper -> tagBeforeFile(codex(helper)));
         add("find_boss_bar_with_five_and_six_kinds", helper -> bossBars(codex(helper)));
         add("find_vanilla", helper -> vanilla(codex(helper)));
@@ -106,8 +113,10 @@ public final class TestList {
         ScreenTests.register();
         DropTests.register();
         MobTests.register();
+        RuleTests.register();
         EquipmentTests.register();
         CompatTests.register();
+        LootTests.register();
         return TESTS;
     }
 
@@ -148,7 +157,7 @@ public final class TestList {
                   "more_locations": [{ "type": "structure", "id": "minecraft:stronghold" }],
                   "base_attributes": { "max_health": 450, "minecraft:generic.armor": 2, "attack_damage": { "min": 12, "max": 14 }, "some_mod:power": 3 },
                   "by_difficulty": { "hard": { "max_health": 1.5 } }, "hits": [{ "whole": true }, { "attack_damage": 4, "times": { "min": 0.5, "max": 1.5 }, "plus": { "min": 0, "max": -1 } }],
-                  "loot_tables": ["minecraft:chests/simple_dungeon"],
+                  "loot_tables": ["minecraft:chests/simple_dungeon"], "only_own_loot": true, "late_loot": true,
                   "extra_drops": [{ "item": "minecraft:nether_star", "chance": 0.5, "count": 2, "note": "note", "equipment": "sometimes" }, { "item": "minecraft:dragon_egg" }],
                   "quests": ["44CE8B132B901F07"], "model": { "scale": 1.5, "offset": [1, -2], "rotation": 90 }, "accepted": ["no_treasure_pool"]
                 }""").get(id("minecraft:blaze")).entry();
@@ -160,12 +169,20 @@ public final class TestList {
         equal(entry.baseAttributes().get(id("minecraft:generic.max_health")), Range.of(450), "short attribute name");
         equal(entry.baseAttributes().get(id("minecraft:generic.attack_damage")), new Range(12, 14), "range");
         that(entry.baseAttributes().containsKey(id("some_mod:power")), "attribute of a missing mod is kept");
-        equal(entry.extraDrops().orElseThrow().get(0), new MobEntry.ExtraDrop(id("minecraft:nether_star"), 0.5F, Range.of(2), Optional.of("note"), Optional.of(MobEntry.ExtraDrop.Equipped.SOMETIMES)), "extra drop");
-        equal(entry.extraDrops().orElseThrow().get(1), new MobEntry.ExtraDrop(id("minecraft:dragon_egg"), 1, Range.of(1), Optional.empty(), Optional.empty()), "extra drop with the usual values");
+        equal(entry.extraDrops().get(0), new MobEntry.ExtraDrop(id("minecraft:nether_star"), 0.5F, Range.of(2), Optional.of("note"), Optional.of(MobEntry.ExtraDrop.Equipped.SOMETIMES)), "extra drop");
+        equal(entry.extraDrops().get(1), new MobEntry.ExtraDrop(id("minecraft:dragon_egg"), 1, Range.of(1), Optional.empty(), Optional.empty()), "extra drop with the usual values");
         equal(entry.model().orElseThrow(), new MobEntry.Model(1.5F, List.of(1F, -2F), 90), "model");
         equal(entry.quests().orElseThrow(), List.of("44CE8B132B901F07"), "quests");
         equal(entry.accepted().orElseThrow(), List.of("no_treasure_pool"), "accepted");
-        equal(entry.lootTables().orElseThrow(), List.of(id("minecraft:chests/simple_dungeon")), "loot tables");
+        equal(entry.lootTables(), List.of(id("minecraft:chests/simple_dungeon")), "loot tables");
+        that(entry.onlyOwnLoot() && entry.lateLoot(), "only its own loot, and late");
+        that(!read("{\"entity\": \"minecraft:blaze\"}").get(id("minecraft:blaze")).entry().onlyOwnLoot(), "without the field it is a usual mob");
+    }
+
+    private static void modNames() {
+        Map<String, String> names = Map.of("L_Ender's Cataclysm 1.21.1", "L_Ender's Cataclysm", "Some Mod v2.3.0-beta", "Some Mod", "Some Mod [NeoForge]", "Some Mod", "Some Mod (Forge) 1.0", "Some Mod", "Portal 2", "Portal 2", "Farmer's Delight", "Farmer's Delight", "1.21.1", "1.21.1",
+                "Alex's Mobs", "Alex's Mobs", "Some-Mod-1.21.1-3.33", "Some-Mod");
+        names.forEach((name, should) -> equal(Names.withoutVersion(name), should, "name of a mod"));
     }
 
     private static void brokenFiles() {

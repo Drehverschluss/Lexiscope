@@ -5,6 +5,8 @@ import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.codex.Steps;
 import com.drehverschluss.lexiscope.data.GroupFiles;
+import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.data.RuleFiles;
 import com.drehverschluss.lexiscope.drops.DropBook;
 import com.drehverschluss.lexiscope.drops.Drops;
 import com.drehverschluss.lexiscope.learn.Adjustment;
@@ -265,7 +267,22 @@ public final class CodexServer {
     /** What the player was told if it is about the same mob, otherwise for the place where the player is now. */
     private Optional<Drops> told(ServerPlayer player, CodexMob mob) {
         Told last = told.get(player.getUUID());
-        return last != null && last.mob.equals(mob) ? Optional.of(last.drops) : drops.of(mob, Here.of(player, mob.type()));
+        return last != null && last.mob.equals(mob) ? Optional.of(last.drops) : drops.of(mob, here(player, mob));
+    }
+
+    /** What the drops of a mob are asked for: the place of the player, or the one where a boss lives. */
+    private Here here(ServerPlayer player, CodexMob mob) {
+        Homes home = homes.get(mob.type());
+        return !mob.isBoss() || home == null ? Here.of(player, mob.type()) : Here.ofBoss(player, mob.type(), home.spots(server, player));
+    }
+
+    /** The level equipment from this mob gets, if a file in {@code drop_rules} says so. */
+    private static Optional<Range> powerLevel(CodexMob mob, Here here) {
+        int tier = here.worldTier().orElse(0);
+        // Scripts never see what these drop.
+        if (DropBook.onlyOwnLoot(mob)) return Optional.empty();
+        if (mob.isBoss()) return RuleFiles.powerLevel().flatMap(rule -> rule.ofBoss(mob.tier(), tier, here.lootLevel()));
+        return here.mobLevel().flatMap(levels -> RuleFiles.powerLevel().map(rule -> rule.ofMob(levels, tier, here.lootLevel())));
     }
 
     /** Nothing for a wrong request, and nothing about loot tables for players who may not see them. */
@@ -274,7 +291,7 @@ public final class CodexServer {
         if (mob.isEmpty() || request.what() < 0 || request.what() >= DropsRequest.What.values().length) return List.of();
         DropsRequest.What what = DropsRequest.What.values()[request.what()];
         if (what == DropsRequest.What.TABLES && !mayReadTables(player)) return List.of();
-        Here here = Here.of(player, mob.get().type());
+        Here here = here(player, mob.get());
         Optional<Drops> known = what == DropsRequest.What.DROPS ? drops.of(mob.get(), here) : told(player, mob.get());
         if (known.isEmpty()) return what == DropsRequest.What.DROPS ? List.of(MobDrops.notReady(request.mob())) : List.of();
         List<?> all = what == DropsRequest.What.ROW ? known.get().rows() : known.get().lines();
@@ -284,7 +301,10 @@ public final class CodexServer {
         if (what == DropsRequest.What.MADE && open < Steps.OWN_DROPS || what == DropsRequest.What.ROW && open < MobDrops.Row.part(known.get().rows().get(request.index()))) return List.of();
         if (what == DropsRequest.What.DROPS) told.put(player.getUUID(), new Told(mob.get(), known.get()));
         return List.copyOf(switch (what) {
-            case DROPS -> MobDrops.of(request.mob(), request.all(), known.get(), open, !mob.get().isBoss() && known.get().asksPlace() ? Optional.of(here.view()) : Optional.empty());
+            case DROPS -> {
+                Optional<Range> power = powerLevel(mob.get(), here);
+                yield MobDrops.of(request.mob(), request.all(), known.get(), open, !mob.get().isBoss() && (known.get().asksPlace() || power.isPresent()) ? Optional.of(here.view()) : Optional.empty(), power);
+            }
             case ROW -> DropItems.of(request.mob(), request.index(), known.get().rows().get(request.index()));
             case MADE -> DropItems.of(request.mob(), request.index(), known.get().lines().get(request.index()).made());
             case TABLES -> List.of(LootView.of(request.mob(), known.get(), table -> drops.problems(table, mob.get()).size()));
@@ -295,7 +315,7 @@ public final class CodexServer {
         Optional<CodexMob> mob = codex.get(request.mob());
         ResourceLocation table = ResourceLocation.tryParse(request.table());
         if (mob.isEmpty() || table == null || !mayReadTables(player)) return List.of();
-        return List.copyOf(TableView.of(request.mob(), request.table(), drops.entries(table, mob.get(), mob.get().isBoss() ? null : Here.of(player, mob.get().type())), drops.problems(table, mob.get())));
+        return List.copyOf(TableView.of(request.mob(), request.table(), drops.entries(table, mob.get(), here(player, mob.get())), drops.problems(table, mob.get())));
     }
 
     /** Empty for everything that is not in the list. Nothing is created or calculated then. */

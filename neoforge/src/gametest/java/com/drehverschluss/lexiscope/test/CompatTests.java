@@ -303,9 +303,9 @@ final class CompatTests {
         return mob.getPersistentData().getAllKeys().stream().noneMatch(key -> key.startsWith("apoth.boss") || key.startsWith("apoth.miniboss")) && mob.getMainHandItem().getComponentsPatch().isEmpty();
     }
 
-    private record Where(String name, ServerLevel level, BlockPos place, Runnable clear) {}
+    record Where(String name, ServerLevel level, BlockPos place, Runnable clear) {}
 
-    private static List<Where> places(GameTestHelper helper) {
+    static List<Where> places(GameTestHelper helper) {
         ServerLevel over = helper.getLevel(), nether = over.getServer().getLevel(Level.NETHER), end = over.getServer().getLevel(Level.END);
         BlockPos here = helper.absolutePos(new BlockPos(0, 1, 0)), far = new BlockPos(1000, 70, 1000);
         List<Where> all = new ArrayList<>(List.of(new Where("overworld", over, here, () -> {}), new Where("nether", nether, far, () -> {}), new Where("end", end, far, () -> {})));
@@ -324,6 +324,9 @@ final class CompatTests {
         ChunkPos chunk = new ChunkPos(place);
         StructureStart parts = registry.get(TestList.id("minecraft:pillager_outpost")).generate(over.registryAccess(), over.getChunkSource().getGenerator(), over.getChunkSource().getGenerator().getBiomeSource(),
                 over.getChunkSource().randomState(), over.getStructureManager(), 1, chunk, 0, over, biome -> true);
+        // The flat world of the tests lies below the Nether, and out there no loot condition about a place is ever true.
+        int up = level.getMinBuildHeight() - over.getMinBuildHeight();
+        parts.getPieces().forEach(piece -> piece.move(0, up, 0));
         StructureStart start = new StructureStart(structure, chunk, 0, new PiecesContainer(parts.getPieces()));
         BlockPos inside = start.getPieces().getFirst().getBoundingBox().getCenter();
         ChunkPos here = new ChunkPos(inside);

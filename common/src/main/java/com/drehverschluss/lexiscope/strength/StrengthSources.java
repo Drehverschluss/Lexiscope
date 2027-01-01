@@ -35,8 +35,8 @@ public final class StrengthSources {
     }
 
     /** What the sources say about a mob at a place, for everything besides its strength. */
-    public record About(Optional<Range> levels, Optional<Component> zone) {
-        static final About NOTHING = new About(Optional.empty(), Optional.empty());
+    public record About(Optional<Range> levels, Optional<Component> zone, int lootLevel) {
+        static final About NOTHING = new About(Optional.empty(), Optional.empty(), 0);
     }
 
     public static About about(EntityType<?> type, Spot spot, @Nullable ServerPlayer player) {
@@ -45,7 +45,7 @@ public final class StrengthSources {
         if (mob == null) return About.NOTHING;
         try {
             mob.moveTo(spot.place(), 0, 0);
-            return new About(levels(mob, spot, player), first(source -> source.zone(mob, spot)));
+            return new About(levels(mob, spot, player), first(source -> source.zone(mob, spot)), first(source -> source.lootLevel(mob, spot).stream().boxed().findFirst()).orElse(0));
         } finally {
             Codex.discard(mob);
         }
@@ -54,6 +54,14 @@ public final class StrengthSources {
     /** The levels this mob can have at a place. The first source that knows them counts. */
     static Optional<Range> levels(Mob mob, Spot spot, @Nullable ServerPlayer player) {
         return first(source -> source.levels(mob, spot, player));
+    }
+
+    /** Gives a mob in memory this level, for loot that depends on it. */
+    public static void setLevel(Mob mob, int level) {
+        for (StrengthSource source : SOURCES) ask(source, one -> {
+            one.setLevel(mob, level);
+            return Optional.empty();
+        });
     }
 
     /** Empty if no source knows one. */

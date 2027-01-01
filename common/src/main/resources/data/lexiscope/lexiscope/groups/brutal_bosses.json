@@ -1,0 +1,12 @@
+{
+  "needs_mod": "brutalbosses",
+  "name": "lexiscope.group.brutal_bosses",
+  "mod": "Brutal Bosses",
+  "model": "minecraft:vindicator",
+  "marker": {
+    "saved_data": "brutalbosses:bosscap"
+  },
+  "about": "lexiscope.group.brutal_bosses.about",
+  "own_drops": "lexiscope.group.brutal_bosses.drops",
+  "rule_source": "brutal"
+}

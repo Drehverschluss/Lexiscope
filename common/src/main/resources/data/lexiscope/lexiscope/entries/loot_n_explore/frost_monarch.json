@@ -11,5 +11,6 @@
       "id": "loot_n_explore:frozen_depths/monarchs_temple",
       "dimension": "minecraft:overworld"
     }
-  ]
+  ],
+  "only_own_loot": true
 }

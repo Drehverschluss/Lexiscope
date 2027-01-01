@@ -9,6 +9,7 @@ import com.drehverschluss.lexiscope.client.EntryList.Section;
 import com.drehverschluss.lexiscope.client.GuiScaleOverride;
 import com.drehverschluss.lexiscope.client.ItemNames;
 import com.drehverschluss.lexiscope.client.Keys;
+import com.drehverschluss.lexiscope.client.RecipeViewer;
 import com.drehverschluss.lexiscope.client.ScreenMemory;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.client.style.Style;
@@ -110,6 +111,8 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     private long copied;
     private Drag drag = Drag.NONE;
     private List<Canvas.Spot> spots = List.of();
+    /** The item below the mouse, and the one a click would mean. */
+    private ItemStack hovered = ItemStack.EMPTY, picked = ItemStack.EMPTY;
     private Canvas.Rect searchPlace = new Canvas.Rect(0, 0, 0, 0), modelPlace = searchPlace, listPlace = searchPlace, pagePlace = searchPlace, stylePlace = searchPlace;
 
     public CodexScreen() {
@@ -287,6 +290,8 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         graphics.drawManaged(() -> draw(canvas));
         styleIcon(canvas);
         spots = canvas.spots;
+        hovered = canvas.tipItem();
+        picked = canvas.picked();
         if (drag != Drag.NONE) return;
         List<Component> tip = Util.getMillis() - copied < COPIED ? List.of(Component.translatable("lexiscope.screen.tables.copied")) : canvas.tip();
         if (!tip.isEmpty()) graphics.renderTooltip(font, tip.stream().flatMap(line -> font.split(line, 200).stream()).toList(), mouseX, mouseY);
@@ -639,6 +644,8 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
             Styles.chooseNext();
             return true;
         }
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && showRecipes(picked, false)) return true;
+        if (recipeKey(InputConstants.Type.MOUSE.getOrCreate(button))) return true;
         if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
         for (Canvas.Spot spot : spots) {
             if (!spot.place().has(x, y)) continue;
@@ -649,6 +656,19 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         drag = selected == null ? Drag.NONE : panel != null && panel.scroller.has(x, y) ? Drag.PANEL : panel == null && shelf.list.scroller.has(x, y) ? Drag.LIST : page.has(x, y) ? Drag.PAGE : modelPlace.has(x, y) ? Drag.MODEL : Drag.NONE;
         dragBar(y);
         return drag != Drag.NONE;
+    }
+
+    /** Nothing happens without a mod that shows recipes. Its window leads back to this screen, where everything is still as it was. */
+    private boolean showRecipes(ItemStack item, boolean uses) {
+        if (item.isEmpty() || RecipeViewer.get().isEmpty()) return false;
+        click();
+        RecipeViewer.get().get().show(item, uses);
+        return true;
+    }
+
+    private boolean recipeKey(InputConstants.Key key) {
+        for (boolean uses : new boolean[] {false, true}) if (RecipeViewer.get().filter(viewer -> viewer.isFor(key, uses)).isPresent()) return showRecipes(hovered, uses);
+        return false;
     }
 
     private void click() {
@@ -696,6 +716,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         boolean typing = getFocused() == search;
+        if (!typing && recipeKey(InputConstants.getKey(keyCode, scanCode))) return true;
         switch (keyCode) {
             // The first one leads back to the list, only the next one closes the screen.
             case InputConstants.KEY_ESCAPE -> {

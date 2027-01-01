@@ -1,0 +1,12 @@
+{
+  "needs_mod": "apotheosis",
+  "name": "lexiscope.group.elites",
+  "mod": "Apotheosis",
+  "model": "minecraft:skeleton",
+  "marker": {
+    "persistent_data": "apoth.miniboss"
+  },
+  "about": "lexiscope.group.elites.about",
+  "own_drops": "lexiscope.group.elites.drops",
+  "rule_source": "elite"
+}

@@ -17,5 +17,12 @@
       "id": "cataclysm:abandoned_temple",
       "dimension": "minecraft:overworld"
     }
+  ],
+  "extra_drops": [
+    {
+      "item": "cataclysm:aptrgangr_head",
+      "chance": 0,
+      "note": "lexiscope.drop.charged_creeper"
+    }
   ]
 }

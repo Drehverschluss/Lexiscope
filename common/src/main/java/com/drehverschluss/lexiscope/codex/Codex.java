@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
@@ -167,7 +168,8 @@ public final class Codex {
         if (!group.members().isEmpty() && group.members().stream().noneMatch(one -> MobTags.fits(type, one))) return false;
         if (group.marker().isEmpty()) return true;
         GroupFiles.Marker marker = group.marker().get();
-        return marker.tag().map(tag -> mob.getTags().contains(tag)).orElse(true) && marker.persistentData().map(name -> isSet(Services.PLATFORM.persistentData(mob).get(name))).orElse(true);
+        return marker.tag().map(tag -> mob.getTags().contains(tag)).orElse(true) && marker.persistentData().map(name -> isSet(Services.PLATFORM.persistentData(mob).get(name))).orElse(true)
+                && marker.saved().map(name -> isSet(mob.saveWithoutId(new CompoundTag()).get(name))).orElse(true);
     }
 
     private static boolean isSet(@Nullable Tag value) {
