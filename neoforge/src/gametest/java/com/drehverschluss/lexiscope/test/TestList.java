@@ -100,6 +100,7 @@ public final class TestList {
         ProgressTests.register();
         LearnTests.register();
         ScreenTests.register();
+        DropTests.register();
         return TESTS;
     }
 
@@ -139,7 +140,7 @@ public final class TestList {
                   "locations": [{ "type": "structure", "id": "minecraft:fortress", "dimension": "minecraft:the_nether" }, { "type": "summoned" }, { "type": "natural" }, { "type": "biome", "id": "minecraft:plains" }],
                   "base_attributes": { "max_health": 450, "minecraft:generic.armor": 2, "attack_damage": { "min": 12, "max": 14 }, "some_mod:power": 3 },
                   "loot_tables": ["minecraft:chests/simple_dungeon"],
-                  "extra_drops": [{ "item": "minecraft:nether_star", "chance": 0.5, "count": 2 }, { "item": "minecraft:dragon_egg" }],
+                  "extra_drops": [{ "item": "minecraft:nether_star", "chance": 0.5, "count": 2, "note": "note" }, { "item": "minecraft:dragon_egg" }],
                   "quests": ["44CE8B132B901F07"], "model": { "scale": 1.5, "offset": [1, -2], "rotation": 90 }, "accepted": ["no_treasure_pool"]
                 }""").get(id("minecraft:blaze")).entry();
         equal(entry.tier().orElse(0), 6, "tier");
@@ -147,8 +148,8 @@ public final class TestList {
         equal(entry.baseAttributes().get(id("minecraft:generic.max_health")), Range.of(450), "short attribute name");
         equal(entry.baseAttributes().get(id("minecraft:generic.attack_damage")), new Range(12, 14), "range");
         that(entry.baseAttributes().containsKey(id("some_mod:power")), "attribute of a missing mod is kept");
-        equal(entry.extraDrops().orElseThrow().get(0), new MobEntry.ExtraDrop(id("minecraft:nether_star"), 0.5F, Range.of(2)), "extra drop");
-        equal(entry.extraDrops().orElseThrow().get(1), new MobEntry.ExtraDrop(id("minecraft:dragon_egg"), 1, Range.of(1)), "extra drop with the usual values");
+        equal(entry.extraDrops().orElseThrow().get(0), new MobEntry.ExtraDrop(id("minecraft:nether_star"), 0.5F, Range.of(2), Optional.of("note")), "extra drop");
+        equal(entry.extraDrops().orElseThrow().get(1), new MobEntry.ExtraDrop(id("minecraft:dragon_egg"), 1, Range.of(1), Optional.empty()), "extra drop with the usual values");
         equal(entry.model().orElseThrow(), new MobEntry.Model(1.5F, List.of(1F, -2F), 90), "model");
         equal(entry.quests().orElseThrow(), List.of("44CE8B132B901F07"), "quests");
         equal(entry.accepted().orElseThrow(), List.of("no_treasure_pool"), "accepted");

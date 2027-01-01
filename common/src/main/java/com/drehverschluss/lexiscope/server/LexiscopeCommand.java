@@ -6,6 +6,8 @@ import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.MobEntry;
 import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.drops.DropCheck;
+import com.drehverschluss.lexiscope.drops.Finding;
 import com.drehverschluss.lexiscope.places.PlaceIndex;
 import com.drehverschluss.lexiscope.places.PlaceOrigin;
 import com.drehverschluss.lexiscope.progress.MobProgress;
@@ -35,12 +37,14 @@ import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 
-/** {@code /lexiscope list [bosses|mobs]}, {@code /lexiscope info <mob>} and {@code /lexiscope progress reset <player> [mob]} for operators. */
+/** {@code /lexiscope list [bosses|mobs]}, {@code /lexiscope info <mob>}, {@code /lexiscope check} and {@code /lexiscope progress reset <player> [mob]} for operators. */
 public final class LexiscopeCommand {
     /** A longer list goes into a file, the chat only shows the beginning. */
     private static final int MOST_LINES = 20;
@@ -56,6 +60,7 @@ public final class LexiscopeCommand {
                 .then(Commands.literal("info").then(Commands.argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
                         .suggests(LexiscopeCommand::suggest)
                         .executes(command -> info(command.getSource(), ResourceArgument.getResource(command, "mob", Registries.ENTITY_TYPE).value()))))
+                .then(Commands.literal("check").executes(command -> check(command.getSource())))
                 .then(Commands.literal("progress").then(Commands.literal("reset").then(Commands.argument("player", GameProfileArgument.gameProfile())
                         .executes(command -> reset(command.getSource(), GameProfileArgument.getGameProfiles(command, "player"), null))
                         .then(Commands.argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE)).suggests(LexiscopeCommand::suggest)
@@ -88,17 +93,73 @@ public final class LexiscopeCommand {
             say(source, Component.literal("- ").append(ServerTexts.name(mob.type())).append(Component.literal(" (" + mob.id() + ") ").withStyle(ChatFormatting.GRAY)).append(group(mob)));
         }
         if (isLong) {
-            Path file = source.getServer().getServerDirectory().resolve(Constants.MOD_ID).resolve(which + ".txt");
-            try {
-                Files.createDirectories(file.getParent());
-                Files.writeString(file, table(source, mobs));
-                say(source, ServerTexts.of("list.more", mobs.size() - MOST_LINES, Constants.MOD_ID + "/" + which + ".txt"));
-            } catch (IOException e) {
-                Constants.LOG.error("Lexiscope: can't write {}", file, e);
-                source.sendFailure(ServerTexts.of("list.failed", Constants.MOD_ID + "/" + which + ".txt"));
-            }
+            write(source, which + ".txt", table(source, mobs)).ifPresent(file -> say(source, ServerTexts.of("list.more", mobs.size() - MOST_LINES, file)));
         }
         return mobs.size();
+    }
+
+    /** Says so if it does not work. @return the path to click on */
+    private static Optional<Component> write(CommandSourceStack source, String name, String text) {
+        Path file = source.getServer().getServerDirectory().resolve(Constants.MOD_ID).resolve(name).toAbsolutePath().normalize();
+        String shown = Constants.MOD_ID + "/" + name;
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, text);
+        } catch (IOException e) {
+            Constants.LOG.error("Lexiscope: can't write {}", file, e);
+            source.sendFailure(ServerTexts.of("list.failed", shown));
+            return Optional.empty();
+        }
+        // Only on the own computer a click can open it, and the game refuses to send such a click from a server.
+        boolean isHere = source.getPlayer() != null && source.getServer().isSingleplayerOwner(source.getPlayer().getGameProfile());
+        return Optional.of(Component.literal(shown).withStyle(style -> style.withUnderlined(true).withColor(ChatFormatting.AQUA)
+                .withClickEvent(new ClickEvent(isHere ? ClickEvent.Action.OPEN_FILE : ClickEvent.Action.COPY_TO_CLIPBOARD, file.toString()))
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, ServerTexts.of(isHere ? "file.open" : "file.copy", file.toString())))));
+    }
+
+    // ------------------------------------------------------------ check
+
+    /** The chat only gets the numbers, everything else is in the file. @return how much is wrong */
+    private static int check(CommandSourceStack source) {
+        CodexServer server = CodexServer.of(source.getServer());
+        if (!server.drops().isReady()) {
+            source.sendFailure(ServerTexts.of("check.reading"));
+            return 0;
+        }
+        long start = System.nanoTime();
+        List<Finding> all = DropCheck.run(source.getServer(), server.codex(), server.drops());
+        List<Finding> open = all.stream().filter(finding -> !finding.accepted()).toList();
+        long bosses = server.codex().mobs().stream().filter(CodexMob::isBoss).count();
+        Constants.LOG.info("Lexiscope: checked {} bosses in {} ms, {} findings", bosses, (System.nanoTime() - start) / 1_000_000, open.size());
+        say(source, ServerTexts.of("check.done", bosses, server.drops().tableCount()).withStyle(ChatFormatting.GOLD));
+        if (open.isEmpty()) say(source, ServerTexts.of("check.fine").withStyle(ChatFormatting.GREEN));
+        for (Finding.Kind kind : Finding.Kind.values()) {
+            long count = open.stream().filter(finding -> finding.kind() == kind).count();
+            if (count > 0) say(source, Component.literal("- ").append(ServerTexts.of("check." + kind.code())).append(": " + count));
+        }
+        if (all.size() > open.size()) say(source, ServerTexts.of("check.accepted", all.size() - open.size()).withStyle(ChatFormatting.GRAY));
+        write(source, "check.txt", report(server, all, bosses)).ifPresent(file -> say(source, ServerTexts.of("check.file", file)));
+        return open.size();
+    }
+
+    /** Boss by boss, for pack makers. Always English. */
+    private static String report(CodexServer server, List<Finding> all, long bosses) {
+        StringBuilder text = new StringBuilder("Lexiscope check: " + bosses + " bosses, " + server.drops().tableCount() + " loot tables\n");
+        for (boolean accepted : new boolean[] {false, true}) {
+            List<Finding> these = all.stream().filter(finding -> finding.accepted() == accepted).toList();
+            if (!these.isEmpty() && accepted) text.append("\n\n=== Accepted in the file of the mob\n");
+            if (these.isEmpty() && !accepted) text.append("\nNo problems found.\n");
+            Object before = null;
+            for (Finding finding : these) {
+                if (!finding.mob().equals(before)) text.append("\n").append(finding.mob().map(ResourceLocation::toString).orElse("Files")).append("\n");
+                before = finding.mob();
+                text.append("  ").append(ServerTexts.english("check." + finding.kind().code())).append(": ").append(finding.what()).append("   [").append(finding.kind().code()).append("]\n");
+                if (!finding.hint().isEmpty()) text.append("      ").append(ServerTexts.english("check." + finding.kind().code() + ".hint")).append(" ").append(finding.hint()).append("\n");
+                if (!finding.where().isEmpty()) text.append("      in ").append(finding.where()).append("\n");
+            }
+        }
+        if (!all.isEmpty()) text.append("\nIf something is meant to be so, write the word in brackets into the file of the mob: \"accepted\": [\"empty_table\"], or only for one id: \"accepted\": [\"empty_table some:table\"].\n");
+        return text.toString();
     }
 
     /** "Boss, tier 3" or "Hostile". */

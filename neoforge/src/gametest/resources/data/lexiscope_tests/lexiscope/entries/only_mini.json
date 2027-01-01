@@ -1,0 +1,1 @@
+{"entity": "lexiscope_tests:only_mini", "loot_tables": ["lexiscope_tests:broken/item", "lexiscope_tests:broken/tag", "lexiscope_tests:broken/empty_tag", "lexiscope_tests:broken/empty", "lexiscope_tests:broken/wanted"], "extra_drops": [{"item": "minecraft:no_such_thing"}], "accepted": ["empty_table lexiscope_tests:broken/wanted", "some_word_of_later"]}

@@ -3,6 +3,7 @@ package com.drehverschluss.lexiscope.client.screen;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
+import com.drehverschluss.lexiscope.client.ui.Canvas;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.network.CodexList.Line;
@@ -25,6 +26,8 @@ final class InfoPage {
     private final Canvas.Rect body;
     private final Locale locale;
     private final Difficulty difficulty;
+    /** Where the values of the first column begin. */
+    private int valueX;
 
     InfoPage(Canvas canvas, Canvas.Rect body, Minecraft minecraft) {
         this.canvas = canvas;
@@ -77,12 +80,11 @@ final class InfoPage {
         values.add(new Value(ScreenTexts.text("armor"), ScreenTexts.range(strength.armor(), locale),
                 strength.toughness().max() > 0 ? List.of(Component.translatable("lexiscope.screen.armor.hover", ScreenTexts.range(strength.toughness(), locale))) : List.of()));
         values.add(attack(strength));
-        y = grid(values, y);
-        // Does not depend on the columns above, it can be long.
         String kinds = ScreenTexts.attacks(strength.attackKinds()), name = ScreenTexts.text("combat");
+        y = grid(values, canvas.width(name, canvas.text), y);
+        // Does not depend on the columns above, it can be long.
         canvas.text(name, body.x(), y, canvas.text, StyleColor.PAGE_NOTE);
-        int x = canvas.width(name, canvas.text) + canvas.size(10);
-        y = canvas.paragraph(kinds, body.x() + x, y, body.width() - x, canvas.text, StyleColor.PAGE_TEXT) + canvas.size(3);
+        y = canvas.paragraph(kinds, body.x() + valueX, y, body.width() - valueX, canvas.text, StyleColor.PAGE_TEXT) + canvas.size(3);
         if (strength.perPlayer().isPresent()) {
             var more = strength.perPlayer().get();
             y = note(ScreenTexts.text("per_player", ScreenTexts.number(more.health(), locale), ScreenTexts.number(more.attack() * 100, locale), more.mostPlayers()), List.of(), y);
@@ -109,14 +111,15 @@ final class InfoPage {
         return lines;
     }
 
-    /** Two columns, or one if something does not fit. */
-    private int grid(List<Value> values, int y) {
+    /** Two columns, or one if something does not fit. @param least the names of the first column take at least so much room, something below lines up with them */
+    private int grid(List<Value> values, int least, int y) {
         int gap = canvas.size(12), half = (body.width() - gap) / 2, space = canvas.size(10), line = canvas.lineHeight(canvas.text) + canvas.size(3);
-        int[] names = new int[2];
+        int[] names = {least, 0};
         int most = 0;
         for (int i = 0; i < values.size(); i++) names[i % 2] = Math.max(names[i % 2], canvas.width(values.get(i).name, canvas.text));
         for (int i = 0; i < values.size(); i++) most = Math.max(most, names[i % 2] + space + canvas.width(values.get(i).value, canvas.text) - canvas.line);
         int columns = most <= half ? 2 : 1, widest = Math.max(names[0], names[1]);
+        valueX = (columns == 2 ? names[0] : widest) + space;
         for (int i = 0; i < values.size(); i++) {
             Value value = values.get(i);
             int column = i % columns, x = body.x() + column * (half + gap), top = y + i / columns * line;

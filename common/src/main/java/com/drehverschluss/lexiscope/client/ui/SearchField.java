@@ -1,4 +1,4 @@
-package com.drehverschluss.lexiscope.client.screen;
+package com.drehverschluss.lexiscope.client.ui;
 
 import com.drehverschluss.lexiscope.client.style.StyleColor;
 import net.minecraft.Util;
@@ -9,18 +9,18 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** The text field of the game, which knows all the keys, drawn with the font of the screen. It thinks it lies in the corner of the screen, the screen draws it where it belongs and passes on the clicks. */
-final class SearchField extends EditBox {
+public final class SearchField extends EditBox {
     /** The first letter that is shown. Only more than 0 if the text is too long. */
     private int from;
     private long focused;
 
-    SearchField(Font font, Component title) {
+    public SearchField(Font font, Component title) {
         super(font, 0, 0, 100, 9, title);
         setBordered(false);
         setMaxLength(50);
     }
 
-    void draw(Canvas canvas, Canvas.Rect place, String hint) {
+    public void draw(Canvas canvas, Canvas.Rect place, String hint) {
         int pad = canvas.size(9), room = place.width() - 2 * pad, x = place.x() + pad, y = place.y() + (place.height() - canvas.text.capitals()) / 2;
         canvas.box(place, StyleColor.SEARCH_FILL, isFocused() ? StyleColor.SELECTED_BORDER : StyleColor.SEARCH_BORDER);
         String text = getValue();
@@ -45,7 +45,7 @@ final class SearchField extends EditBox {
     }
 
     /** Puts the cursor where the mouse is. */
-    void click(Canvas canvas, Canvas.Rect place, int mouseX) {
+    public void click(Canvas canvas, Canvas.Rect place, int mouseX) {
         String text = getValue();
         int at = Math.min(from, text.length()), x = mouseX - place.x() - canvas.size(9);
         while (at < text.length() && canvas.width(text.substring(from, at + 1), canvas.text) - canvas.width(text.substring(at, at + 1), canvas.text) / 2 <= x) at++;

@@ -4,6 +4,7 @@ import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.client.style.StyleArea;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
+import com.drehverschluss.lexiscope.client.ui.Canvas;
 import com.drehverschluss.lexiscope.data.MobEntry.Model;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;

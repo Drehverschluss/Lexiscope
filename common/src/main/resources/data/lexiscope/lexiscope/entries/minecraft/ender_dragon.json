@@ -16,5 +16,11 @@
       "type": "natural",
       "dimension": "minecraft:the_end"
     }
+  ],
+  "extra_drops": [
+    {
+      "item": "minecraft:dragon_egg",
+      "note": "lexiscope.drop.first_dragon"
+    }
   ]
 }

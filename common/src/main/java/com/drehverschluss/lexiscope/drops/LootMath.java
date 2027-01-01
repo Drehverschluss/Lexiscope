@@ -1,0 +1,561 @@
+package com.drehverschluss.lexiscope.drops;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import javax.annotation.Nullable;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunctions;
+import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+
+/**
+ * Works out what a loot table gives, without rolling it. Follows {@code LootPool}, {@code LootPoolEntryContainer} and {@code LootItemFunction} of the game step by
+ * step, for a kill by a player without Looting. Whatever is not surely understood makes a drop inexact, then nobody shows a number for it.
+ */
+final class LootMath {
+    /** A condition of NeoForge for loot modifiers. Only a text, so the game alone does not mind. */
+    static final String TABLE_ID = "neoforge:loot_table_id";
+    /** More combinations of entries than this are not worth the time. */
+    private static final int MOST_SCENES = 4096;
+    /** Functions that change neither which item it is nor how many, as long as nobody has Looting. Some of them roll what the item looks like, so the plain item is shown. */
+    private static final Set<String> KEEPS = Set.of("enchanted_count_increase", "enchant_with_levels", "enchant_randomly", "set_enchantments", "set_damage", "set_attributes", "set_stew_effect",
+            "copy_name", "copy_components", "copy_custom_data", "copy_state", "set_contents", "modify_contents", "set_loot_table", "explosion_decay", "apply_bonus", "fill_player_head", "set_instrument",
+            "set_fireworks", "set_firework_explosion", "set_book_cover", "set_written_book_pages", "set_writable_book_pages", "toggle_tooltips", "exploration_map", "set_ominous_bottle_amplifier");
+    /** Functions that always do the same to the item, so it is shown with them. */
+    private static final Set<String> SHOWN = Set.of("set_components", "set_potion", "set_name", "set_lore", "set_custom_data", "set_custom_model_data", "set_banner_pattern");
+
+    /** An item with its components, without a number. */
+    record Kind(Item item, DataComponentPatch components) {
+        static Kind of(ItemStack stack) {
+            return new Kind(stack.getItem(), stack.getComponentsPatch());
+        }
+
+        ItemStack stack() {
+            return new ItemStack(BuiltInRegistries.ITEM.wrapAsHolder(item), 1, components);
+        }
+    }
+
+    /**
+     * What is counted.
+     *
+     * @param row the table of a drop row it came from, null outside of rows
+     * @param kind null for everything together
+     */
+    record Target(@Nullable ResourceLocation row, @Nullable Kind kind) {}
+
+    /** @param exact false if something on the way was not understood */
+    record Amount(double[] chances, boolean exact) {
+        private static final Amount NOTHING = new Amount(Chances.NOTHING, true);
+
+        Amount and(Amount other) {
+            return new Amount(Chances.sum(chances, other.chances), exact && other.exact);
+        }
+
+        Amount after(Chance chance) {
+            return new Amount(Chances.either(chance.p, chances, Chances.NOTHING), exact && chance.exact);
+        }
+    }
+
+    record Chance(double p, boolean exact) {
+        static final Chance ALWAYS = new Chance(1, true), NEVER = new Chance(0, true), UNKNOWN = new Chance(1, false);
+
+        Chance and(Chance other) {
+            return new Chance(p * other.p, exact && other.exact || isNever() || other.isNever());
+        }
+
+        Chance not() {
+            return exact ? new Chance(1 - p, true) : UNKNOWN;
+        }
+
+        boolean isNever() {
+            return p <= 0 && exact;
+        }
+    }
+
+    /** What one roll of a table gives. */
+    static final class Result {
+        final Map<Target, Amount> amounts = new LinkedHashMap<>();
+        /** Only possible under a condition that is not met in a usual kill. */
+        final Set<Target> sometimes = new LinkedHashSet<>();
+
+        void add(Target target, Amount amount) {
+            amounts.merge(target, amount, Amount::and);
+        }
+
+        void add(Result other) {
+            other.amounts.forEach(this::add);
+            sometimes.addAll(other.sometimes);
+        }
+
+        Result after(Chance chance) {
+            Result result = new Result();
+            if (chance.isNever()) result.sometimes.addAll(amounts.keySet());
+            else amounts.forEach((target, amount) -> result.amounts.put(target, amount.after(chance)));
+            result.sometimes.addAll(sometimes);
+            return result;
+        }
+    }
+
+    /** One entry of a pool that can be drawn. @param item only for the single items of a tag */
+    private record Leaf(JsonObject entry, @Nullable Item item, int weight) {}
+
+    /** @param worked tells groups of entries whether to go on */
+    private record Scene(double p, boolean worked, List<Leaf> leaves) {}
+
+    /** An entry as the loot table view shows it. @param item empty if it is no single item @param chance that it is drawn at least once, empty if that is not sure */
+    record Drawn(JsonObject entry, ItemStack item, int weight, Optional<Double> chance) {}
+
+    private final LootTables tables;
+    private final LootContext context;
+    private final Set<ResourceLocation> rows;
+    /** The table a kill starts with. */
+    private final ResourceLocation root;
+    private final List<ResourceLocation> visited = new ArrayList<>();
+
+    /** @param rows tables whose items are counted on their own */
+    LootMath(LootTables tables, LootContext context, ResourceLocation root, Set<ResourceLocation> rows) {
+        this.tables = tables;
+        this.context = context;
+        this.root = root;
+        this.rows = rows;
+    }
+
+    /** The table the math starts with. Nobody draws from a table that is missing. */
+    Result roll() {
+        Result result = new Result();
+        nested(root, List.of(), result);
+        return result;
+    }
+
+    // ------------------------------------------------------------ tables and pools
+
+    private void nested(ResourceLocation id, List<JsonObject> outer, Result out) {
+        JsonObject json = tables.json(id);
+        if (json == null || visited.contains(id)) return; // the game also gives nothing for a table inside of itself
+        visited.add(id);
+        Result inner = new Result();
+        table(json, outer, inner);
+        visited.removeLast();
+        if (!rows.contains(id)) {
+            out.add(inner);
+            return;
+        }
+        inner.amounts.forEach((target, amount) -> out.add(inRow(target, id), amount));
+        inner.sometimes.forEach(target -> out.sometimes.add(inRow(target, id)));
+    }
+
+    private static Target inRow(Target target, ResourceLocation row) {
+        return target.row == null ? new Target(row, target.kind) : target;
+    }
+
+    private void table(JsonObject table, List<JsonObject> outer, Result out) {
+        List<JsonObject> functions = with(functions(table.get("functions")), outer);
+        for (JsonObject pool : objects(table.get("pools"))) out.add(pool(pool, functions));
+    }
+
+    private Result pool(JsonObject pool, List<JsonObject> outer) {
+        List<JsonObject> functions = with(functions(pool.get("functions")), outer);
+        Pool math = new Pool(pool);
+        Result roll = new Result();
+        Map<Target, double[]> chances = new LinkedHashMap<>();
+        Map<Target, Boolean> exact = new HashMap<>();
+        for (int i = 0; i < math.leaves.size(); i++) {
+            double drawn = math.drawn[i];
+            Result given = leaf(math.leaves.get(i), functions);
+            roll.sometimes.addAll(given.sometimes);
+            given.amounts.forEach((target, amount) -> {
+                double[] sum = chances.computeIfAbsent(target, key -> new double[amount.chances.length]);
+                if (sum.length < amount.chances.length) chances.put(target, sum = Arrays.copyOf(sum, amount.chances.length));
+                for (int n = 1; n < amount.chances.length; n++) sum[n] += drawn * amount.chances[n];
+                exact.merge(target, amount.exact, Boolean::logicalAnd);
+            });
+        }
+        chances.forEach((target, one) -> {
+            double rest = 1;
+            for (int n = 1; n < one.length; n++) rest -= one[n];
+            one[0] = Math.max(0, rest);
+            roll.amounts.put(target, new Amount(Chances.times(math.rolls.chances, one), exact.get(target) && math.rolls.exact && math.exact));
+        });
+        math.never.forEach(entry -> mentioned(entry, roll.sometimes, 0));
+        return roll.after(math.condition);
+    }
+
+    /** The entries of one pool with the chance for each of them to be drawn in a roll. */
+    private final class Pool {
+        final Chance condition;
+        final Amount rolls;
+        final List<Leaf> leaves = new ArrayList<>();
+        final double[] drawn;
+        /** Entries that can't be drawn in a usual kill. */
+        final List<JsonObject> never = new ArrayList<>();
+        boolean exact = true;
+
+        Pool(JsonObject pool) {
+            condition = all(pool.get("conditions"));
+            rolls = number(pool.get("rolls"));
+            List<List<Scene>> entries = new ArrayList<>();
+            for (JsonObject entry : objects(pool.get("entries"))) entries.add(expand(entry));
+            Map<Leaf, Integer> places = new IdentityHashMap<>();
+            for (List<Scene> scenes : entries) for (Scene scene : scenes) for (Leaf leaf : scene.leaves) {
+                if (places.putIfAbsent(leaf, leaves.size()) == null) leaves.add(leaf);
+            }
+            drawn = new double[leaves.size()];
+            for (int i = 0; i < entries.size(); i++) {
+                Map<Integer, Double> others = weights(entries, i);
+                for (Scene scene : entries.get(i)) {
+                    int own = scene.leaves.stream().mapToInt(Leaf::weight).sum();
+                    if (own == 0) continue;
+                    double share = 0;
+                    for (Map.Entry<Integer, Double> other : others.entrySet()) share += other.getValue() / (own + other.getKey());
+                    for (Leaf leaf : scene.leaves) drawn[places.get(leaf)] += scene.p * share * leaf.weight;
+                }
+            }
+        }
+
+        /** How heavy all entries but one are together. Every entry decides for itself whether it takes part. */
+        private Map<Integer, Double> weights(List<List<Scene>> entries, int without) {
+            Map<Integer, Double> sums = Map.of(0, 1.0);
+            for (int i = 0; i < entries.size(); i++) {
+                if (i == without) continue;
+                Map<Integer, Double> next = new HashMap<>();
+                for (Scene scene : entries.get(i)) {
+                    int own = scene.leaves.stream().mapToInt(Leaf::weight).sum();
+                    sums.forEach((sum, p) -> next.merge(sum + own, p * scene.p, Double::sum));
+                }
+                sums = next;
+            }
+            return sums;
+        }
+
+        /** Everything that can become of an entry, without what can never happen. */
+        private List<Scene> expand(JsonObject entry) {
+            Chance condition = all(entry.get("conditions"));
+            exact &= condition.exact;
+            if (condition.isNever()) {
+                never.add(entry);
+                return List.of(new Scene(1, false, List.of()));
+            }
+            List<Scene> scenes = new ArrayList<>();
+            for (Scene scene : inside(entry)) scenes.add(new Scene(scene.p * condition.p, scene.worked, scene.leaves));
+            if (condition.p < 1) scenes.add(new Scene(1 - condition.p, false, List.of()));
+            return scenes;
+        }
+
+        private List<Scene> inside(JsonObject entry) {
+            String type = type(entry, "type");
+            List<JsonObject> children = objects(entry.get("children"));
+            switch (type) {
+                case "group", "sequence", "alternatives" -> {
+                    if (children.size() == 1) return expand(children.getFirst());
+                    boolean stopsAt = type.equals("alternatives");
+                    List<Scene> open = List.of(new Scene(1, !stopsAt, List.of())), done = new ArrayList<>();
+                    for (JsonObject child : children) {
+                        List<Scene> next = new ArrayList<>(), own = expand(child);
+                        for (Scene before : open) for (Scene one : own) {
+                            Scene both = new Scene(before.p * one.p, type.equals("group") || one.worked, with(before.leaves, one.leaves));
+                            (!type.equals("group") && one.worked == stopsAt ? done : next).add(both);
+                        }
+                        open = next;
+                        if (open.size() + done.size() > MOST_SCENES) {
+                            exact = false;
+                            break;
+                        }
+                    }
+                    done.addAll(open);
+                    return done;
+                }
+                default -> {
+                    int weight = Math.max(0, entry.has("weight") ? entry.get("weight").getAsInt() : 1);
+                    if (!type.equals("tag") || !entry.has("expand") || !entry.get("expand").getAsBoolean()) return List.of(new Scene(1, true, List.of(new Leaf(entry, null, weight))));
+                    return List.of(new Scene(1, true, LootTables.tag(text(entry, "name")).stream().map(item -> new Leaf(entry, item, weight)).toList()));
+                }
+            }
+        }
+    }
+
+    /** What an entry gives once it is drawn. */
+    private Result leaf(Leaf leaf, List<JsonObject> outer) {
+        Result result = new Result();
+        List<JsonObject> functions = with(functions(leaf.entry.get("functions")), outer);
+        // The game forgets the functions of the entry for the single items of a tag.
+        if (leaf.item != null) item(leaf.item, outer, result);
+        else switch (type(leaf.entry, "type")) {
+            case "item" -> LootTables.item(text(leaf.entry, "name")).ifPresent(item -> item(item, functions, result));
+            case "tag" -> LootTables.tag(text(leaf.entry, "name")).forEach(item -> item(item, functions, result));
+            case "loot_table" -> {
+                if (leaf.entry.get("value") instanceof JsonObject inline) table(inline, functions, result);
+                else nested(ResourceLocation.parse(text(leaf.entry, "value")), functions, result);
+            }
+            case "empty", "dynamic" -> {}
+            default -> DropSources.entries(leaf.entry).forEach(entry -> result.add(leaf(new Leaf(entry, null, 1), outer)));
+        }
+        return result;
+    }
+
+    private void item(Item item, List<JsonObject> functions, Result out) {
+        Worked worked = new Worked(new ItemStack(item));
+        functions.forEach(worked::apply);
+        Amount amount = new Amount(worked.count, worked.exact);
+        out.add(new Target(null, Kind.of(worked.stack)), amount);
+        out.add(new Target(null, null), amount);
+    }
+
+    /** Everything an entry names, for those that can't be drawn. */
+    private void mentioned(JsonObject entry, Set<Target> out, int depth) {
+        if (depth > 8) return;
+        for (JsonObject child : objects(entry.get("children"))) mentioned(child, out, depth + 1);
+        switch (type(entry, "type")) {
+            case "item" -> LootTables.item(text(entry, "name")).ifPresent(item -> out.add(new Target(null, Kind.of(new ItemStack(item)))));
+            case "tag" -> LootTables.tag(text(entry, "name")).forEach(item -> out.add(new Target(null, Kind.of(new ItemStack(item)))));
+            case "loot_table" -> {
+                ResourceLocation id = entry.get("value") instanceof JsonObject ? null : ResourceLocation.tryParse(text(entry, "value"));
+                JsonObject table = id == null ? entry.getAsJsonObject("value") : tables.json(id);
+                if (table == null) return;
+                Set<Target> inner = new LinkedHashSet<>();
+                for (JsonObject pool : objects(table.get("pools"))) for (JsonObject one : objects(pool.get("entries"))) mentioned(one, inner, depth + 1);
+                inner.forEach(target -> out.add(id != null && rows.contains(id) ? inRow(target, id) : target));
+            }
+            default -> {}
+        }
+    }
+
+    // ------------------------------------------------------------ functions
+
+    /** An item on its way through the functions. */
+    private final class Worked {
+        ItemStack stack;
+        double[] count = Chances.ONE;
+        boolean exact = true;
+
+        Worked(ItemStack stack) {
+            this.stack = stack;
+        }
+
+        void apply(JsonObject function) {
+            String full = text(function, "function"), name = type(function, "function");
+            if (full.isEmpty() && function.has("functions")) name = "sequence";
+            if (KEEPS.contains(name) || DropSources.keepsItem(full)) return;
+            Chance chance = all(function.get("conditions"));
+            if (chance.isNever()) return;
+            switch (name) {
+                case "set_count" -> {
+                    Amount number = number(function.get("count"));
+                    boolean adds = function.has("add") && function.get("add").getAsBoolean();
+                    count = Chances.either(chance.p, adds ? Chances.sum(count, number.chances) : number.chances, count);
+                    exact &= number.exact && chance.exact;
+                }
+                case "limit_count" -> {
+                    JsonElement limit = function.get("limit");
+                    Amount min = limit instanceof JsonObject both ? both.has("min") ? number(both.get("min")) : null : number(limit), max = limit instanceof JsonObject both ? both.has("max") ? number(both.get("max")) : null : number(limit);
+                    int low = min == null ? 0 : min.chances.length - 1, high = max == null ? Integer.MAX_VALUE : max.chances.length - 1;
+                    count = Chances.either(chance.p, Chances.clamp(count, low, high), count);
+                    exact &= chance.exact && (min == null || isFixed(min)) && (max == null || isFixed(max));
+                }
+                case "set_item" -> {
+                    Optional<Item> item = LootTables.item(text(function, "item"));
+                    exact &= chance.exact && chance.p >= 1 && item.isPresent();
+                    if (exact) stack = stack.transmuteCopy(item.get());
+                }
+                case "furnace_smelt" -> {
+                    exact &= chance.exact && chance.p >= 1;
+                    if (exact) context.getLevel().getRecipeManager().getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(stack), context.getLevel())
+                            .ifPresent(recipe -> stack = recipe.value().getResultItem(context.getLevel().registryAccess()).copyWithCount(1));
+                }
+                case "sequence" -> functions(function.get("functions")).forEach(this::apply);
+                case "reference" -> {
+                    List<JsonObject> functions = tables.encoded(Registries.ITEM_MODIFIER, text(function, "name"), LootItemFunctions.ROOT_CODEC).map(LootMath::functions).orElse(null);
+                    if (functions == null || chance.p < 1 || !chance.exact) exact = false;
+                    else functions.forEach(this::apply);
+                }
+                default -> {
+                    if (!SHOWN.contains(name)) exact = false;
+                    else if (chance.p >= 1 && chance.exact) show(function);
+                }
+            }
+        }
+
+        private void show(JsonObject function) {
+            try {
+                LootItemFunction real = LootItemFunctions.ROOT_CODEC.parse(tables.ops(), function).getOrThrow();
+                stack = real.apply(stack.copy(), context);
+            } catch (RuntimeException e) {
+                // Then it is shown without, the chance stays true.
+            }
+        }
+
+        private static boolean isFixed(Amount number) {
+            return number.exact && number.chances[number.chances.length - 1] >= 1;
+        }
+    }
+
+    // ------------------------------------------------------------ conditions and numbers
+
+    Chance all(@Nullable JsonElement conditions) {
+        Chance all = Chance.ALWAYS;
+        for (JsonObject condition : objects(conditions)) all = all.and(chance(condition));
+        return all;
+    }
+
+    private Chance chance(JsonObject condition) {
+        String full = text(condition, "condition");
+        if (full.equals(TABLE_ID)) return root.toString().equals(text(condition, "loot_table_id")) ? Chance.ALWAYS : Chance.NEVER;
+        return switch (type(condition, "condition")) {
+            // A kill by a player, without an explosion and without an enchanted tool
+            case "killed_by_player", "survives_explosion" -> Chance.ALWAYS;
+            case "random_chance" -> share(condition.get("chance"));
+            case "random_chance_with_enchanted_bonus" -> new Chance(Math.clamp(condition.get("unenchanted_chance").getAsDouble(), 0, 1), true);
+            case "table_bonus" -> condition.get("chances") instanceof JsonArray list && !list.isEmpty() ? new Chance(Math.clamp(list.get(0).getAsDouble(), 0, 1), true) : Chance.UNKNOWN;
+            case "inverted" -> condition.get("term") instanceof JsonObject term ? chance(term).not() : Chance.UNKNOWN;
+            case "all_of" -> all(condition.get("terms"));
+            case "any_of" -> {
+                Chance none = Chance.ALWAYS;
+                boolean sure = false;
+                for (JsonObject term : objects(condition.get("terms"))) {
+                    Chance one = chance(term);
+                    sure |= one.exact && one.p >= 1;
+                    none = one.exact ? none.and(one.not()) : new Chance(none.p, false);
+                }
+                yield sure ? Chance.ALWAYS : none.exact ? none.not() : Chance.UNKNOWN;
+            }
+            case "reference" -> tables.encoded(Registries.PREDICATE, text(condition, "name"), LootItemCondition.DIRECT_CODEC).map(one -> chance(one.getAsJsonObject())).orElse(Chance.UNKNOWN);
+            // The game decides these itself. They say something about the mob or the player, and both are as usual here.
+            case "entity_properties", "damage_source_properties", "entity_scores", "match_tool", "block_state_property", "enchantment_active_check" -> {
+                try {
+                    yield LootItemCondition.DIRECT_CODEC.parse(tables.ops(), condition).getOrThrow().test(context) ? Chance.ALWAYS : Chance.NEVER;
+                } catch (RuntimeException e) {
+                    yield Chance.UNKNOWN;
+                }
+            }
+            // Place, time and weather are others at every kill, and nobody knows what conditions of other mods do.
+            default -> Chance.UNKNOWN;
+        };
+    }
+
+    /** A chance can also be rolled, then it is as good as the middle. */
+    private static Chance share(@Nullable JsonElement chance) {
+        if (chance == null) return Chance.UNKNOWN;
+        if (chance.isJsonPrimitive()) return new Chance(Math.clamp(chance.getAsDouble(), 0, 1), true);
+        JsonObject number = chance.getAsJsonObject();
+        return switch (number.has("type") ? type(number, "type") : "uniform") {
+            case "constant" -> share(number.get("value"));
+            case "uniform" -> {
+                Chance min = share(number.get("min")), max = share(number.get("max"));
+                yield min.exact && max.exact && number.get("min").isJsonPrimitive() && number.get("max").isJsonPrimitive() ? new Chance((min.p + max.p) / 2, true) : Chance.UNKNOWN;
+            }
+            default -> Chance.UNKNOWN;
+        };
+    }
+
+    /** What the game rolls for a whole number. */
+    private static Amount number(@Nullable JsonElement number) {
+        if (number == null) return Amount.NOTHING;
+        if (number.isJsonPrimitive()) return new Amount(Chances.exactly(Math.round(number.getAsFloat())), true);
+        JsonObject object = number.getAsJsonObject();
+        JsonElement a, b;
+        switch (object.has("type") ? type(object, "type") : "uniform") {
+            case "constant" -> {
+                return number(object.get("value"));
+            }
+            case "uniform" -> {
+                a = fixed(object.get("min"));
+                b = fixed(object.get("max"));
+                if (a != null && b != null) return new Amount(Chances.between(Math.round(a.getAsFloat()), Math.round(b.getAsFloat())), true);
+            }
+            case "binomial" -> {
+                a = fixed(object.get("n"));
+                b = fixed(object.get("p"));
+                if (a != null && b != null) return new Amount(Chances.times(Chances.exactly(Math.round(a.getAsFloat())), Chances.either(b.getAsDouble(), Chances.ONE, Chances.NOTHING)), true);
+            }
+            default -> {}
+        }
+        return new Amount(Chances.ONE, false);
+    }
+
+    @Nullable
+    private static JsonElement fixed(@Nullable JsonElement number) {
+        if (number instanceof JsonObject object && type(object, "type").equals("constant")) number = object.get("value");
+        return number != null && number.isJsonPrimitive() ? number : null;
+    }
+
+    // ------------------------------------------------------------ for the view of loot tables
+
+    /** Every entry of a table on its own, in the order of the file. */
+    List<Drawn> entries() {
+        List<Drawn> all = new ArrayList<>();
+        JsonObject json = tables.json(root);
+        if (json == null) return all;
+        for (JsonObject one : objects(json.get("pools"))) {
+            Pool pool = new Pool(one);
+            for (int i = 0; i < pool.leaves.size(); i++) {
+                Leaf leaf = pool.leaves.get(i);
+                double drawn = Chances.atLeastOne(Chances.times(pool.rolls.chances, new double[] {1 - pool.drawn[i], pool.drawn[i]})) * pool.condition.p;
+                all.add(new Drawn(leaf.entry, shown(leaf), leaf.weight, pool.exact && pool.rolls.exact && pool.condition.exact ? Optional.of(drawn) : Optional.empty()));
+            }
+            for (JsonObject entry : pool.never) all.add(new Drawn(entry, shown(new Leaf(entry, null, 1)), entry.has("weight") ? entry.get("weight").getAsInt() : 1, Optional.empty()));
+        }
+        return all;
+    }
+
+    /** With what its own functions always do to it. */
+    private ItemStack shown(Leaf leaf) {
+        if (leaf.item != null) return new ItemStack(leaf.item);
+        Optional<Item> item = type(leaf.entry, "type").equals("item") ? LootTables.item(text(leaf.entry, "name")) : Optional.empty();
+        if (item.isEmpty()) return ItemStack.EMPTY;
+        Worked worked = new Worked(new ItemStack(item.get()));
+        functions(leaf.entry.get("functions")).forEach(worked::apply);
+        return worked.stack;
+    }
+
+    // ------------------------------------------------------------ JSON
+
+    /** The name without "minecraft:", and the whole name for everything else. */
+    static String type(JsonObject object, String key) {
+        String type = text(object, key);
+        return type.startsWith("minecraft:") ? type.substring(10) : type;
+    }
+
+    static String text(JsonObject object, String key) {
+        return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : "";
+    }
+
+    static List<JsonObject> objects(@Nullable JsonElement element) {
+        List<JsonObject> all = new ArrayList<>();
+        if (element instanceof JsonArray array) for (JsonElement one : array) if (one instanceof JsonObject object) all.add(object);
+        return all;
+    }
+
+    /** Functions can also be a list inside of the list. */
+    private static List<JsonObject> functions(@Nullable JsonElement element) {
+        List<JsonObject> all = new ArrayList<>();
+        if (element instanceof JsonArray array) for (JsonElement one : array) all.addAll(functions(one));
+        if (element instanceof JsonObject object) all.add(object);
+        return all;
+    }
+
+    private static <T> List<T> with(List<T> first, Collection<T> then) {
+        if (then.isEmpty()) return first;
+        List<T> both = new ArrayList<>(first);
+        both.addAll(then);
+        return both;
+    }
+}

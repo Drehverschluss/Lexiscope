@@ -1,0 +1,1 @@
+{"pools":[{"rolls":2,"entries":[{"type":"minecraft:item","name":"minecraft:bone","weight":2},{"type":"minecraft:item","name":"minecraft:string","functions":[{"function":"minecraft:set_item","item":"minecraft:feather"}]},{"type":"minecraft:loot_table","value":"lexiscope_tests:parts/inner"}]}]}

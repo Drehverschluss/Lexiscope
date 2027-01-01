@@ -26,7 +26,7 @@ public final class MobTags {
     }
 
     /** The highest tier a tag gives, 0 without one. */
-    static int tier(EntityType<?> type) {
+    public static int tier(EntityType<?> type) {
         for (int tier = TIERS.size(); tier > 0; tier--) if (type.is(TIERS.get(tier - 1))) return tier;
         return 0;
     }

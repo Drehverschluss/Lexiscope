@@ -47,6 +47,11 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
         return Optional.ofNullable(current.get(entity));
     }
 
+    /** As in {@code data/<namespace>/...}. */
+    public static ResourceLocation path(ResourceLocation file) {
+        return FILES.idToFile(file);
+    }
+
     public static Collection<Merged> all() {
         return current.values();
     }
@@ -132,11 +137,11 @@ public final class EntryFiles extends SimplePreparableReloadListener<Map<Resourc
         return Optional.empty();
     }
 
-    private static String firstLine(String text) {
+    static String firstLine(String text) {
         return text == null ? "unknown reason" : text.lines().findFirst().orElse("unknown reason");
     }
 
-    private static String readAll(Reader reader) throws IOException {
+    static String readAll(Reader reader) throws IOException {
         StringBuilder text = new StringBuilder();
         char[] part = new char[2048];
         for (int count; (count = reader.read(part)) > 0; ) text.append(part, 0, count);

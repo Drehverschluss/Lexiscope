@@ -4,9 +4,12 @@ import com.drehverschluss.lexiscope.Names;
 import com.drehverschluss.lexiscope.platform.services.IPlatformHelper;
 import java.nio.file.Files;
 import java.util.List;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforgespi.language.IModFileInfo;
 import net.neoforged.neoforgespi.language.IModInfo;
 
@@ -30,6 +33,11 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
             if (owners.size() != 1) owners = files.stream().filter(file -> file.moduleName().equals(mob.getModule().getName()) && !file.getMods().getFirst().getModId().equals("minecraft")).toList();
             return owners.isEmpty() ? Names.readable(namespace) : owners.getFirst().getMods().getFirst().getDisplayName();
         });
+    }
+
+    @Override
+    public ServerPlayer nobody(ServerLevel level) {
+        return FakePlayerFactory.getMinecraft(level);
     }
 
     @Override

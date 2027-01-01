@@ -1,4 +1,4 @@
-package com.drehverschluss.lexiscope.client.screen;
+package com.drehverschluss.lexiscope.client.ui;
 
 import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleArea;
@@ -15,51 +15,56 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Draws one picture of the screen. All places are real pixels of the window, counted from the top left corner of the background, so letters and lines are
  * sharp at every GUI scale.
  */
-final class Canvas {
+public final class Canvas {
     /** The size of the screen in GUI pixels, the same as Gearscope. */
-    static final int WIDTH = 480, HEIGHT = 270;
+    public static final int WIDTH = 480, HEIGHT = 270;
     private static final String DOTS = "…";
     /** The game puts the line the letters stand on so many units below the place of a text, whatever font it is. */
     private static final int BASELINE = 7;
     /** In place of a width: the width of the whole text, and the text as one line. */
     private static final int WHOLE = -1, LINE = -2;
+    /** Letters of fewer pixels than this are not used for anything but the smallest GUI scale. */
+    private static final int LEAST = 10;
 
-    record Rect(int x, int y, int width, int height) {
-        int right() {
+    public record Rect(int x, int y, int width, int height) {
+        public int right() {
             return x + width;
         }
 
-        int bottom() {
+        public int bottom() {
             return y + height;
         }
 
-        boolean has(double px, double py) {
+        public boolean has(double px, double py) {
             return px >= x && py >= y && px < x + width && py < y + height;
         }
     }
 
     /** Something that can be clicked. */
-    record Spot(Rect place, Runnable action) {}
+    public record Spot(Rect place, Runnable action) {}
 
-    final GuiGraphics graphics;
-    final Font font;
-    final Style style;
+    public final GuiGraphics graphics;
+    public final Font font;
+    public final Style style;
     /** Pixels per GUI pixel, and the corner of the background in GUI pixels. */
-    final int scale, left, top;
-    /** For everything, and for headings, names and large numbers. */
-    final Style.Letters text, heading;
+    public final int scale, left, top;
+    /** For everything, for headings, names and large numbers, and for what stands below something else. */
+    public final Style.Letters text, heading, small;
     /** How thick lines and borders are. */
-    final int line;
-    final int mouseX, mouseY;
-    final List<Spot> spots = new ArrayList<>();
+    public final int line;
+    public final int mouseX, mouseY;
+    public final List<Spot> spots = new ArrayList<>();
     private List<Component> tip = List.of();
+    private ItemStack tipItem = ItemStack.EMPTY;
+    private final SlotPainter slots;
     /** Written after all boxes, and font by font: changing between them all the time would cost most of the time of a picture. Nothing may lie on top of a text. */
-    private final List<Runnable> texts = new ArrayList<>(), headings = new ArrayList<>();
+    private final List<Runnable> texts = new ArrayList<>(), headings = new ArrayList<>(), smalls = new ArrayList<>();
 
     private record Measured(String text, Style.Letters letters, int width) {}
 
@@ -68,7 +73,7 @@ final class Canvas {
     private static final int MOST_KNOWN = 1000;
 
     /** Fonts or the language can be others now. */
-    static void forgetTexts() {
+    public static void forgetTexts() {
         KNOWN.clear();
     }
 
@@ -83,7 +88,8 @@ final class Canvas {
         return (T) known;
     }
 
-    Canvas(GuiGraphics graphics, Font font, Style style, int scale, int left, int top, double mouseX, double mouseY) {
+    public Canvas(GuiGraphics graphics, Font font, Style style, int scale, int left, int top, double mouseX, double mouseY, SlotPainter slots) {
+        this.slots = slots;
         this.graphics = graphics;
         this.font = font;
         this.style = style;
@@ -92,82 +98,94 @@ final class Canvas {
         this.top = top;
         text = style.fonts(scale).text();
         heading = style.fonts(scale).heading();
+        // One step smaller, if that is still easy to read.
+        Style.Letters smaller = style.fonts(Math.max(1, scale - 1)).text();
+        small = smaller.capitals() >= LEAST ? smaller : text;
         line = Math.max(1, Math.round(scale * 2 / 3F));
         this.mouseX = pixel(mouseX, left, scale);
         this.mouseY = pixel(mouseY, top, scale);
     }
 
     /** The middle of the GUI pixel the mouse is in, the same for drawing and for clicks. */
-    static int pixel(double mouse, int corner, int scale) {
+    public static int pixel(double mouse, int corner, int scale) {
         return (Mth.floor(mouse) - corner) * scale + scale / 2;
     }
 
     // ------------------------------------------------------------ places
 
     /** Converts a length in the background picture to pixels. */
-    int size(double length) {
+    public int size(double length) {
         return (int) Math.round(length * WIDTH * scale / style.width());
     }
 
-    Rect area(StyleArea area) {
+    public Rect area(StyleArea area) {
         Style.Box box = style.area(area);
         int x = size(box.x()), y = size(box.y());
         return new Rect(x, y, size(box.x() + box.width()) - x, size(box.y() + box.height()) - y);
     }
 
-    boolean isOver(Rect place) {
+    public boolean isOver(Rect place) {
         return place.has(mouseX, mouseY);
     }
 
-    void spot(Rect place, Runnable action) {
+    public void spot(Rect place, Runnable action) {
         spots.add(new Spot(place, action));
     }
 
     /** The hover text if the mouse is there. */
-    void tip(Rect place, List<Component> lines) {
+    public void tip(Rect place, List<Component> lines) {
         if (isOver(place) && !lines.isEmpty()) tip = lines;
     }
 
-    List<Component> tip() {
+    public List<Component> tip() {
         return tip;
+    }
+
+    /** The real hover text of an item if the mouse is there. */
+    public void tip(Rect place, ItemStack item) {
+        if (isOver(place) && !item.isEmpty()) tipItem = item;
+    }
+
+    public ItemStack tipItem() {
+        return tipItem;
     }
 
     // ------------------------------------------------------------ drawing
 
-    void begin() {
+    public void begin() {
         graphics.pose().pushPose();
         graphics.pose().translate(left, top, 0);
         graphics.pose().scale(1F / scale, 1F / scale, 1);
     }
 
-    void end() {
+    public void end() {
         write();
         graphics.pose().popPose();
     }
 
     /** Only draws inside of the place until {@link #unclip}. */
-    void clip(Rect place) {
+    public void clip(Rect place) {
         write();
         graphics.enableScissor(left + Math.floorDiv(place.x, scale), top + Math.floorDiv(place.y, scale), left + Mth.positiveCeilDiv(place.right(), scale), top + Mth.positiveCeilDiv(place.bottom(), scale));
     }
 
     private void write() {
-        for (List<Runnable> one : List.of(texts, headings)) {
+        for (List<Runnable> one : List.of(texts, headings, smalls)) {
             one.forEach(Runnable::run);
             one.clear();
         }
     }
 
-    void unclip() {
+    public void unclip() {
         write();
         graphics.disableScissor();
     }
 
-    void fill(int x, int y, int width, int height, StyleColor color) {
+    public void fill(int x, int y, int width, int height, StyleColor color) {
         graphics.fill(x, y, x + width, y + height, style.color(color));
     }
 
-    void box(Rect place, StyleColor fill, StyleColor border) {
+    public void box(Rect place, StyleColor fill, StyleColor border) {
         fill(place.x, place.y, place.width, line, border);
         fill(place.x, place.bottom() - line, place.width, line, border);
         fill(place.x, place.y + line, line, place.height - 2 * line, border);
@@ -175,8 +193,42 @@ final class Canvas {
         fill(place.x + line, place.y + line, place.width - 2 * line, place.height - 2 * line, fill);
     }
 
+    /** Pixels for each of the 16 dots of an item in a line of text, always whole ones. */
+    public int itemDot() {
+        return Math.max(1, Math.round(size(32) / 16F));
+    }
+
+    /** A button with a text in it. The screen does the clicks. */
+    public void button(Rect place, String text, boolean isSelected) {
+        buttonBox(place, isSelected);
+        textIn(text, place, isSelected ? StyleColor.SELECTED_TEXT : StyleColor.BUTTON_TEXT);
+    }
+
+    public void buttonBox(Rect place, boolean isSelected) {
+        box(place, isSelected ? StyleColor.SELECTED_FILL : isOver(place) ? StyleColor.BUTTON_HOVER_FILL : StyleColor.BUTTON_FILL, isSelected ? StyleColor.SELECTED_BORDER : StyleColor.BUTTON_BORDER);
+    }
+
+    /** An item like a picture, in the middle of the place. @param size pixels for each of its 16 dots */
+    public void icon(ItemStack item, Rect place, float size) {
+        draw(item, place, size, () -> graphics.renderFakeItem(item, 0, 0));
+    }
+
+    /** An item like in a slot of the inventory, so that other mods can add what they always add there. */
+    public void item(ItemStack item, Rect place, int size) {
+        draw(item, place, size, () -> slots.draw(graphics, item));
+    }
+
+    private void draw(ItemStack item, Rect place, float size, Runnable picture) {
+        if (item.isEmpty()) return;
+        graphics.pose().pushPose();
+        graphics.pose().translate(place.x + (place.width - 16 * size) / 2, place.y + (place.height - 16 * size) / 2, 0);
+        graphics.pose().scale(size, size, 1);
+        picture.run();
+        graphics.pose().popPose();
+    }
+
     /** A track with a thumb, both only if there is more than fits. */
-    void scrollbar(Rect place, int position, int shown, int all, StyleColor track, StyleColor thumb) {
+    public void scrollbar(Rect place, int position, int shown, int all, StyleColor track, StyleColor thumb) {
         if (all <= shown) return;
         fill(place.x, place.y, place.width, place.height, track);
         int height = Math.max(size(12), place.height * shown / all);
@@ -190,17 +242,17 @@ final class Canvas {
     }
 
     /** Without the empty column behind the last letter it would be one dot less. Fractions of a unit are whole pixels here, so they count. */
-    int width(String text, Style.Letters letters) {
+    public int width(String text, Style.Letters letters) {
         return known(text, letters, WHOLE, () -> Math.round(font.getSplitter().stringWidth(in(letters, text)) * letters.pixels()));
     }
 
     /** @param y the upper edge of the capital letters */
-    void text(String text, int x, int y, Style.Letters letters, StyleColor color) {
+    public void text(String text, int x, int y, Style.Letters letters, StyleColor color) {
         draw(known(text, letters, LINE, () -> Language.getInstance().getVisualOrder(in(letters, text))), x, y, letters, color);
     }
 
     private void draw(FormattedCharSequence text, int x, int y, Style.Letters letters, StyleColor color) {
-        (letters == heading ? headings : texts).add(() -> {
+        (letters == heading ? headings : letters == this.text ? texts : smalls).add(() -> {
             graphics.pose().pushPose();
             graphics.pose().translate(x, y + letters.capitals() - BASELINE * letters.pixels(), 0);
             graphics.pose().scale(letters.pixels(), letters.pixels(), 1);
@@ -209,43 +261,72 @@ final class Canvas {
         });
     }
 
-    void textRight(String text, int right, int y, Style.Letters letters, StyleColor color) {
+    public void textRight(String text, int right, int y, Style.Letters letters, StyleColor color) {
         text(text, right - width(text, letters) + line, y, letters, color);
     }
 
     /** Centered around {@code middle}. The last column of a letter is empty, so it does not count. */
-    void textMiddle(String text, int middle, int y, Style.Letters letters, StyleColor color) {
+    public void textMiddle(String text, int middle, int y, Style.Letters letters, StyleColor color) {
         text(text, middle - (width(text, letters) - line) / 2, y, letters, color);
     }
 
     /** Centered in both directions. */
-    void textIn(String text, Rect place, StyleColor color) {
+    public void textIn(String text, Rect place, StyleColor color) {
         textMiddle(text, place.x + place.width / 2, place.y + (place.height - this.text.capitals()) / 2, this.text, color);
     }
 
-    boolean fits(String text, int width, Style.Letters letters) {
+    public boolean fits(String text, int width, Style.Letters letters) {
         return width(text, letters) - line <= width;
     }
 
     /** Shortened with dots if it is too wide. */
-    String fit(String text, int width, Style.Letters letters) {
+    public String fit(String text, int width, Style.Letters letters) {
         if (fits(text, width, letters)) return text;
         int room = Math.max(0, (width + line - width(DOTS, letters)) / letters.pixels());
         return font.getSplitter().plainHeadByWidth(text, room, net.minecraft.network.chat.Style.EMPTY.withFont(letters.font())).stripTrailing() + DOTS; // few names are too long
     }
 
     /** The size of headings if the text fits in it, otherwise the one of text. */
-    Style.Letters largest(String text, int width) {
+    public Style.Letters largest(String text, int width) {
         return fits(text, width, heading) ? heading : this.text;
     }
 
     /** From one line of a text to the next. */
-    int lineHeight(Style.Letters letters) {
+    public int lineHeight(Style.Letters letters) {
         return Math.max(letters == text ? size(24) : 0, Math.round(letters.capitals() * 1.4F));
     }
 
+    /** At most so many lines, in the middle of the height of a place. */
+    public void linesIn(String text, Rect place, int most, StyleColor color) {
+        List<FormattedCharSequence> lines = known(text, this.text, place.width, () -> font.split(in(this.text, text), place.width / this.text.pixels()));
+        if (lines.size() > most) {
+            text(fit(text, place.width, this.text), place.x, place.y + (place.height - this.text.capitals()) / 2, this.text, color);
+            return;
+        }
+        int step = Math.round(this.text.capitals() * 1.4F), y = place.y + (place.height - this.text.capitals() - step * (lines.size() - 1)) / 2;
+        for (FormattedCharSequence one : lines) {
+            draw(one, place.x, y, this.text, color);
+            y += step;
+        }
+    }
+
+    /** The gap between a name and the small line below it. Where that one is not really smaller, both need more room to stay apart. */
+    private int lineGap() {
+        return small == text ? size(6) : size(5);
+    }
+
+    /** From the upper edge of a name to the lower edge of the small line below it. */
+    public int twoLines() {
+        return text.capitals() + lineGap() + small.capitals();
+    }
+
+    /** The least height of an entry with two lines and a border below it. */
+    public int twoLineHeight() {
+        return twoLines() + line + (small == text ? 2 * size(6) : size(4));
+    }
+
     /** Writes the text in as many lines as it needs. @return the place below it */
-    int paragraph(String text, int x, int y, int width, Style.Letters letters, StyleColor color) {
+    public int paragraph(String text, int x, int y, int width, Style.Letters letters, StyleColor color) {
         for (FormattedCharSequence one : known(text, letters, width, () -> font.split(in(letters, text), width / letters.pixels()))) {
             draw(one, x, y, letters, color);
             y += lineHeight(letters);

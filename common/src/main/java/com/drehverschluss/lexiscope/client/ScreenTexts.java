@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
@@ -33,6 +34,15 @@ public final class ScreenTexts {
 
     public static String name(EntityType<?> type) {
         return type.getDescription().getString();
+    }
+
+    /** What files call a name can be a translation key or already the text. */
+    public static String words(String keyOrText) {
+        return Language.getInstance().getOrDefault(keyOrText);
+    }
+
+    public static List<Component> copyHint(String id) {
+        return List.of(Component.literal(id), Component.translatable("lexiscope.screen.tables.copy").withStyle(ChatFormatting.GRAY));
     }
 
     private static String named(ResourceLocation id, String... keys) {
@@ -69,6 +79,16 @@ public final class ScreenTexts {
         NumberFormat format = NumberFormat.getNumberInstance(locale);
         format.setMaximumFractionDigits(1);
         return format.format(value);
+    }
+
+    /** "40%", "2.5%", "0.05%". The smaller, the more digits. */
+    public static String percent(double chance, Locale locale) {
+        double percent = chance * 100;
+        if (percent > 0 && percent < 0.01) return "<" + percent(0.0001, locale);
+        NumberFormat format = NumberFormat.getNumberInstance(locale);
+        format.setMaximumFractionDigits(percent < 1 ? 2 : 1);
+        // Only what is certain is 100%.
+        return format.format(percent < 100 && percent > 99.9 ? 99.9 : percent) + "%";
     }
 
     public static String range(Range range, Locale locale) {

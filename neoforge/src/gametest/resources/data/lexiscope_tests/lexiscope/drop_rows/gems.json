@@ -1,0 +1,1 @@
+{"name":"Gems","icon":"minecraft:diamond","table":"lexiscope_tests:rows/gems","order":20,"filters":[{"name":"Blue","items":["minecraft:diamond"]},{"name":"Trims","items":"#minecraft:trim_materials"}]}

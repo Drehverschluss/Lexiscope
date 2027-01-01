@@ -6,5 +6,10 @@
     {
       "type": "summoned"
     }
+  ],
+  "extra_drops": [
+    {
+      "item": "minecraft:nether_star"
+    }
   ]
 }

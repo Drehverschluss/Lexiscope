@@ -17,4 +17,8 @@
 - Recognizes a boss by its boss bar in a fight, for the whole world from then on.
 - Notices when another mod makes a mob stronger or weaker when it appears, and adjusts the values after the meeting.
 - Mobs that fight up close and in another way, like blazes, show both.
+- Drops: the chance and amount of every item, calculated from the loot tables without simulating anything. What only this boss has comes first, with the items that can be made of it. Items show without a number if a condition is not surely understood.
+- Data packs can add lines like "Upgrade crystal" with the chance for a whole group of items, give loot tables to several bosses at once, and name drops that are in no table. The nether star and the dragon egg are built in.
+- A view of the loot tables behind all drops for operators and players in creative mode, with ids, weights, chances and mistakes.
+- `/lexiscope check` looks for mistakes in the drops of all bosses and writes them into a file.
 - `/lexiscope list [bosses|mobs]`, `/lexiscope info <mob>` and `/lexiscope progress reset <player> [mob]` for operators.

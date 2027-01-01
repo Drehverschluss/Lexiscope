@@ -1,0 +1,44 @@
+package com.drehverschluss.lexiscope.drops;
+
+import java.util.Locale;
+import java.util.Optional;
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * Something {@code /lexiscope check} has found.
+ *
+ * @param mob empty if it does not belong to a single mob
+ * @param what the id it is about
+ * @param hint what was probably meant, or the reason. Can be empty
+ * @param where the file or table that says so. Can be empty
+ * @param accepted the file of the mob says that it is meant to be so
+ */
+public record Finding(Optional<ResourceLocation> mob, Kind kind, String what, String hint, String where, boolean accepted) {
+    public enum Kind {
+        /** A table is named somewhere, but does not exist. */
+        MISSING_TABLE,
+        /** The game could not read the file of a table, mostly because of an item that does not exist. */
+        BROKEN_TABLE,
+        EMPTY_TABLE,
+        MISSING_TAG,
+        EMPTY_TAG,
+        MISSING_ITEM,
+        /** The boss has no table of its own. */
+        NO_OWN_TABLE,
+        /** A file in {@code drop_rows} or {@code drop_sources} can't be used. */
+        BROKEN_FILE,
+        /** More rows than the page shows. */
+        TOO_MANY_ROWS,
+        /** A loot modifier is for a table that does not exist. */
+        LOST_MODIFIER,
+        /** The tier in the file is another one than the tag gives. */
+        TIER_CONFLICT,
+        /** So much health that it may be a boss nobody has recognized. */
+        POSSIBLE_BOSS;
+
+        /** As in the field {@code accepted} of a file. */
+        public String code() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+}

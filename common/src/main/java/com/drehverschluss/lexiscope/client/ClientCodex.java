@@ -54,6 +54,7 @@ public final class ClientCodex {
         KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
+        ClientDrops.clear();
     }
 
     /** A new list also means that files have changed, so the old details are gone. */
@@ -61,6 +62,7 @@ public final class ClientCodex {
         lines = list.lines();
         DETAILS.clear();
         ASKED.clear();
+        ClientDrops.clear();
         state = State.READY;
     }
 
@@ -101,5 +103,10 @@ public final class ClientCodex {
         if (server == null || before != null && now - before < PATIENCE) return;
         ASKED.put(type, now);
         server.accept(MobRequest.of(type));
+    }
+
+    /** Nothing happens on a server without Lexiscope. */
+    static void send(CustomPacketPayload packet) {
+        if (server != null) server.accept(packet);
     }
 }

@@ -109,12 +109,17 @@ public record MobEntry(
         }
     }
 
-    /** A drop that is in no loot table, because the code of the mob gives it. */
-    public record ExtraDrop(ResourceLocation item, float chance, Range count) {
+    /**
+     * A drop that is in no loot table, because the code of the mob gives it.
+     *
+     * @param note something to know about it, a translation key or plain text
+     */
+    public record ExtraDrop(ResourceLocation item, float chance, Range count, Optional<String> note) {
         public static final Codec<ExtraDrop> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 ResourceLocation.CODEC.fieldOf("item").forGetter(ExtraDrop::item),
                 Codec.floatRange(0, 1).optionalFieldOf("chance", 1F).forGetter(ExtraDrop::chance),
-                Range.CODEC.optionalFieldOf("count", Range.of(1)).forGetter(ExtraDrop::count)).apply(instance, ExtraDrop::new));
+                Range.CODEC.optionalFieldOf("count", Range.of(1)).forGetter(ExtraDrop::count),
+                Codec.STRING.optionalFieldOf("note").forGetter(ExtraDrop::note)).apply(instance, ExtraDrop::new));
     }
 
     /** Corrections for the picture of the mob. */

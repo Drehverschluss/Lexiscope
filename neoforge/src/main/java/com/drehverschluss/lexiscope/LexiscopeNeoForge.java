@@ -1,11 +1,20 @@
 package com.drehverschluss.lexiscope;
 
 import com.drehverschluss.lexiscope.client.ClientCodex;
+import com.drehverschluss.lexiscope.client.ClientDrops;
+import com.drehverschluss.lexiscope.data.DropFiles;
 import com.drehverschluss.lexiscope.data.EntryFiles;
+import com.drehverschluss.lexiscope.drops.DropSources;
 import com.drehverschluss.lexiscope.network.CodexList;
+import com.drehverschluss.lexiscope.network.DropItems;
+import com.drehverschluss.lexiscope.network.DropsRequest;
 import com.drehverschluss.lexiscope.network.KillCounts;
+import com.drehverschluss.lexiscope.network.LootView;
 import com.drehverschluss.lexiscope.network.MobDetails;
+import com.drehverschluss.lexiscope.network.MobDrops;
 import com.drehverschluss.lexiscope.network.MobRequest;
+import com.drehverschluss.lexiscope.network.TableRequest;
+import com.drehverschluss.lexiscope.network.TableView;
 import com.drehverschluss.lexiscope.progress.Tracker;
 import com.drehverschluss.lexiscope.server.CodexServer;
 import com.drehverschluss.lexiscope.server.LexiscopeCommand;
@@ -43,7 +52,11 @@ public class LexiscopeNeoForge {
 
     public LexiscopeNeoForge(IEventBus modEventBus, ModContainer modContainer) {
         modEventBus.addListener(RegisterPayloadHandlersEvent.class, LexiscopeNeoForge::registerPackets);
-        NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> event.addListener(new EntryFiles()));
+        NeoForge.EVENT_BUS.addListener(AddReloadListenerEvent.class, event -> {
+            event.addListener(new EntryFiles());
+            event.addListener(new DropFiles());
+        });
+        DropSources.add(new AddedTables());
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> CodexServer.of(event.getServer()));
         NeoForge.EVENT_BUS.addListener(ServerStoppedEvent.class, event -> CodexServer.stopped());
         // For one player who joins, or without a player after /reload, when files and tags are in place.
@@ -80,6 +93,16 @@ public class LexiscopeNeoForge {
         registrar.playToClient(CodexList.TYPE, CodexList.STREAM_CODEC, (list, context) -> ClientCodex.receive(list));
         registrar.playToClient(KillCounts.TYPE, KillCounts.STREAM_CODEC, (counts, context) -> ClientCodex.receive(counts));
         registrar.playToClient(MobDetails.TYPE, MobDetails.STREAM_CODEC, (details, context) -> ClientCodex.receive(details));
+        registrar.playToClient(MobDrops.TYPE, MobDrops.STREAM_CODEC, (drops, context) -> ClientDrops.receive(drops));
+        registrar.playToClient(DropItems.TYPE, DropItems.STREAM_CODEC, (items, context) -> ClientDrops.receive(items));
+        registrar.playToClient(LootView.TYPE, LootView.STREAM_CODEC, (view, context) -> ClientDrops.receive(view));
+        registrar.playToClient(TableView.TYPE, TableView.STREAM_CODEC, (table, context) -> ClientDrops.receive(table));
+        registrar.playToServer(DropsRequest.TYPE, DropsRequest.STREAM_CODEC, (request, context) -> {
+            if (context.player() instanceof ServerPlayer player) CodexServer.of(player.server).asked(player, request);
+        });
+        registrar.playToServer(TableRequest.TYPE, TableRequest.STREAM_CODEC, (request, context) -> {
+            if (context.player() instanceof ServerPlayer player) CodexServer.of(player.server).asked(player, request);
+        });
         registrar.playToServer(MobRequest.TYPE, MobRequest.STREAM_CODEC, (request, context) -> {
             if (context.player() instanceof ServerPlayer player) CodexServer.of(player.server).asked(player, request);
         });
