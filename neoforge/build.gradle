@@ -3,8 +3,16 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
+// The fixed tests: a mod of its own (lexiscope_tests) that is never part of the jar.
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output
+    }
+}
+
 neoForge {
     version = neo_version
+    addModdingDependenciesTo(sourceSets.gametest)
     // The access transformer of common also applies here
     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
     if (at.exists()) {
@@ -29,12 +37,20 @@ neoForge {
             programArgument '--nogui'
         }
 
+        // ./gradlew :neoforge:runGameTestServer runs all tests without a window and fails if one of them fails.
+        // -Plexiscope.files=<folder> also reads all boss files of Boss Checklist Additions in this folder.
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = rootProject.file('run/tests/gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'lexiscope_tests'
+            if (project.hasProperty('lexiscope.files')) systemProperty 'lexiscope.files', project.property('lexiscope.files')
+        }
+
         configureEach {
             ideName = "NeoForge ${it.name.capitalize()} (${project.path})"
-            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
             // "REGISTRIES": for firing of registry events
             systemProperty 'forge.logging.markers', 'REGISTRIES'
-            logLevel = org.slf4j.event.Level.DEBUG
+            logLevel = it.name == 'gameTestServer' ? org.slf4j.event.Level.INFO : org.slf4j.event.Level.DEBUG
         }
     }
 
@@ -42,7 +58,12 @@ neoForge {
         "${mod_id}" {
             sourceSet sourceSets.main
         }
+        lexiscope_tests {
+            sourceSet sourceSets.gametest
+        }
     }
+    // The normal runs start without the tests.
+    [runs.client, runs.server].each { it.loadedMods = [mods."${mod_id}"] }
 }
 
 // 'localRuntime': present in the dev runs only, never pulled by dependents of this mod

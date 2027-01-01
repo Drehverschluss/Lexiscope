@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:zombified_piglin",
+  "base_attributes": {
+    "attack_damage": 8
+  }
+}

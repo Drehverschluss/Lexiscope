@@ -1,0 +1,119 @@
+package com.drehverschluss.lexiscope.data;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.ExtraCodecs;
+import net.minecraft.util.StringRepresentable;
+
+/**
+ * One file in {@code data/<namespace>/lexiscope/entries/}. Only {@code entity} is required, every other field replaces what
+ * Lexiscope finds on its own. The boss files of Boss Checklist Additions can be read without changes.
+ */
+public record MobEntry(
+        ResourceLocation entity,
+        Optional<ResourceLocation> dimension,
+        Optional<Place> location,
+        Optional<List<Place>> locations,
+        Optional<Integer> tier,
+        Map<ResourceLocation, Range> baseAttributes,
+        Optional<AttackKind> attack,
+        Optional<List<ResourceLocation>> lootTables,
+        Optional<List<ExtraDrop>> extraDrops,
+        Optional<List<String>> quests,
+        Optional<Model> model,
+        Optional<List<String>> accepted,
+        Optional<Boolean> hidden) {
+
+    /** Every field a file can have. Anything else is probably a typo. */
+    static final Set<String> FIELDS = Set.of("entity", "dimension", "location", "locations", "tier", "base_attributes", "attack", "loot_tables",
+            "extra_drops", "quests", "model", "accepted", "hidden");
+
+    public static final Codec<MobEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            ResourceLocation.CODEC.fieldOf("entity").forGetter(MobEntry::entity),
+            ResourceLocation.CODEC.optionalFieldOf("dimension").forGetter(MobEntry::dimension),
+            Place.CODEC.optionalFieldOf("location").forGetter(MobEntry::location),
+            Place.CODEC.listOf().optionalFieldOf("locations").forGetter(MobEntry::locations),
+            Codec.intRange(1, 6).optionalFieldOf("tier").forGetter(MobEntry::tier),
+            Codec.unboundedMap(Codec.STRING.comapFlatMap(MobEntry::attribute, ResourceLocation::toString), Range.CODEC)
+                    .optionalFieldOf("base_attributes", Map.of()).forGetter(MobEntry::baseAttributes),
+            AttackKind.CODEC.optionalFieldOf("attack").forGetter(MobEntry::attack),
+            ResourceLocation.CODEC.listOf().optionalFieldOf("loot_tables").forGetter(MobEntry::lootTables),
+            ExtraDrop.CODEC.listOf().optionalFieldOf("extra_drops").forGetter(MobEntry::extraDrops),
+            Codec.STRING.listOf().optionalFieldOf("quests").forGetter(MobEntry::quests),
+            Model.CODEC.optionalFieldOf("model").forGetter(MobEntry::model),
+            Codec.STRING.listOf().optionalFieldOf("accepted").forGetter(MobEntry::accepted),
+            Codec.BOOL.optionalFieldOf("hidden").forGetter(MobEntry::hidden)).apply(instance, MobEntry::new));
+
+    /** "max_health" is short for "minecraft:generic.max_health". An attribute of a mod that is not installed is no mistake. */
+    private static DataResult<ResourceLocation> attribute(String name) {
+        ResourceLocation id = ResourceLocation.tryParse(name);
+        if (id == null) return DataResult.error(() -> "not an attribute: " + name);
+        if (BuiltInRegistries.ATTRIBUTE.containsKey(id)) return DataResult.success(id);
+        ResourceLocation generic = id.withPrefix("generic.");
+        if (BuiltInRegistries.ATTRIBUTE.containsKey(generic)) return DataResult.success(generic);
+        if (id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)) return DataResult.error(() -> "unknown attribute: " + name);
+        return DataResult.success(id);
+    }
+
+    /** This entry with everything a later file says about the same mob. Base attributes are replaced one by one. */
+    MobEntry with(MobEntry later) {
+        Map<ResourceLocation, Range> attributes = new LinkedHashMap<>(baseAttributes);
+        attributes.putAll(later.baseAttributes);
+        // "location" and "locations" answer the same question, so a later file with one of them replaces both.
+        boolean moved = later.location.isPresent() || later.locations.isPresent();
+        return new MobEntry(entity, later.dimension.or(() -> dimension), moved ? later.location : location, moved ? later.locations : locations,
+                later.tier.or(() -> tier), Map.copyOf(attributes), later.attack.or(() -> attack), later.lootTables.or(() -> lootTables),
+                later.extraDrops.or(() -> extraDrops), later.quests.or(() -> quests), later.model.or(() -> model), later.accepted.or(() -> accepted),
+                later.hidden.or(() -> hidden));
+    }
+
+    /** Where a mob can be found. {@code structure} and {@code biome} need an id. */
+    public record Place(Kind type, Optional<ResourceLocation> id, Optional<ResourceLocation> dimension) {
+        public static final Codec<Place> CODEC = RecordCodecBuilder.<Place>create(instance -> instance.group(
+                StringRepresentable.fromEnum(Kind::values).fieldOf("type").forGetter(Place::type),
+                ResourceLocation.CODEC.optionalFieldOf("id").forGetter(Place::id),
+                ResourceLocation.CODEC.optionalFieldOf("dimension").forGetter(Place::dimension)).apply(instance, Place::new))
+                .validate(place -> place.id.isEmpty() && (place.type == Kind.STRUCTURE || place.type == Kind.BIOME)
+                        ? DataResult.error(() -> "a location of the type " + place.type.getSerializedName() + " needs an id")
+                        : DataResult.success(place));
+
+        public enum Kind implements StringRepresentable {
+            STRUCTURE("structure"), BIOME("biome"), SUMMONED("summoned"), NATURAL("natural");
+
+            private final String name;
+
+            Kind(String name) {
+                this.name = name;
+            }
+
+            @Override
+            public String getSerializedName() {
+                return name;
+            }
+        }
+    }
+
+    /** A drop that is in no loot table, because the code of the mob gives it. */
+    public record ExtraDrop(ResourceLocation item, float chance, Range count) {
+        public static final Codec<ExtraDrop> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                ResourceLocation.CODEC.fieldOf("item").forGetter(ExtraDrop::item),
+                Codec.floatRange(0, 1).optionalFieldOf("chance", 1F).forGetter(ExtraDrop::chance),
+                Range.CODEC.optionalFieldOf("count", Range.of(1)).forGetter(ExtraDrop::count)).apply(instance, ExtraDrop::new));
+    }
+
+    /** Corrections for the picture of the mob. */
+    public record Model(float scale, List<Float> offset, float rotation) {
+        public static final Codec<Model> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                ExtraCodecs.POSITIVE_FLOAT.optionalFieldOf("scale", 1F).forGetter(Model::scale),
+                Codec.FLOAT.listOf(2, 2).optionalFieldOf("offset", List.of(0F, 0F)).forGetter(Model::offset),
+                Codec.FLOAT.optionalFieldOf("rotation", 0F).forGetter(Model::rotation)).apply(instance, Model::new));
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "entity": "minecraft:mule",
+  "base_attributes": {
+    "max_health": {
+      "min": 15,
+      "max": 30
+    }
+  }
+}

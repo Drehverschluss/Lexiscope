@@ -8,6 +8,11 @@ public interface IPlatformHelper {
     /** Is a mod with this id installed (valid once mod loading has started). */
     boolean isModLoaded(String modId);
 
+    /**
+     * The name of the mod a mob comes from. The namespace is not always the id of the mod, then the class of the mob tells which mod it is.
+     */
+    String modName(String namespace, Class<?> mob);
+
     /** Running in a development environment (Gradle run). */
     boolean isDevelopmentEnvironment();
 

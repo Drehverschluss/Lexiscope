@@ -1,0 +1,8 @@
+{
+  "entity": "minecraft:elder_guardian",
+  "dimension": "minecraft:overworld",
+  "attack": "magic",
+  "base_attributes": {
+    "attack_damage": 8
+  }
+}

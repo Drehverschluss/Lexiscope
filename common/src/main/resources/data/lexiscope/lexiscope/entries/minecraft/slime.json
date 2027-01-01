@@ -1,0 +1,13 @@
+{
+  "entity": "minecraft:slime",
+  "base_attributes": {
+    "max_health": {
+      "min": 1,
+      "max": 16
+    },
+    "attack_damage": {
+      "min": 0,
+      "max": 4
+    }
+  }
+}

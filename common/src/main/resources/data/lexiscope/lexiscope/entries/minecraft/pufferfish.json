@@ -1,0 +1,10 @@
+{
+  "entity": "minecraft:pufferfish",
+  "attack": "melee",
+  "base_attributes": {
+    "attack_damage": {
+      "min": 2,
+      "max": 3
+    }
+  }
+}

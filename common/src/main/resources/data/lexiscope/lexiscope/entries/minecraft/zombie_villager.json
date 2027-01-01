@@ -1,0 +1,9 @@
+{
+  "entity": "minecraft:zombie_villager",
+  "base_attributes": {
+    "attack_damage": {
+      "min": 3,
+      "max": 8
+    }
+  }
+}

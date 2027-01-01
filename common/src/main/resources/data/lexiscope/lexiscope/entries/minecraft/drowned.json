@@ -1,0 +1,9 @@
+{
+  "entity": "minecraft:drowned",
+  "base_attributes": {
+    "attack_damage": {
+      "min": 3,
+      "max": 11
+    }
+  }
+}

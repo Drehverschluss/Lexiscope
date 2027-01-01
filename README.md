@@ -10,13 +10,13 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue">
 </p>
 
-> **Work in progress.** Lexiscope is in early development. The current version is only the project base: it loads, but there is no codex yet. Everything marked as *planned* below describes where I am taking it, not what it does today.
+> **Work in progress.** Lexiscope is in early development. The server already finds all bosses and mobs and knows how strong they are, and operators can look at that with a command. There is no screen yet. Everything marked as *planned* below describes where I am taking it, not what it does today.
 
 Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game codex for every boss and mob. One screen shows how strong they are, where to find them, what they drop and how far you have come, and modded mobs show up on their own.
 
 > **Client & Server.** The screen is on the client, but the values, drops and your progress come from the server, so Lexiscope belongs on the server and on every client. In singleplayer, one installation is enough.
 >
-> **Joining should always work** (*planned*, there is no networking yet). If only the server or only the client has Lexiscope, you should still be able to join. If the server doesn't have it, the screen will tell you instead of staying empty.
+> **Joining always works**, also if only the server or only the client has Lexiscope. If the server doesn't have it, the screen will tell you instead of staying empty (*planned*).
 
 ## Screenshots
 
@@ -24,13 +24,12 @@ Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game
 
 ## How it works
 
-All planned, none of this is in the current version yet:
-
-- **Found automatically** (*planned*): Lexiscope finds bosses and mobs on its own, including those from other mods. There is no fixed list of supported mods.
-- **Real values** (*planned*): the server creates a mob in memory only, reads its health, armor and damage, and throws it away again. It never appears in your world.
+- **Found automatically:** Lexiscope goes through every mob in the game, including those from other mods. There is no fixed list of supported mods. A mob is a boss if it has a tag (`c:bosses` or one of Lexiscope) or if its class has a boss bar. A class that more than 5 kinds of mobs share doesn't count, because some mods give every mob a boss bar. All other mobs are sorted into hostile, animals and water.
+- **Real values:** the server creates a mob in memory only, reads its health, armor and damage, and throws it away again. It never appears in your world. Bosses are read at the start and after `/reload`, a normal mob when somebody asks for it, for the place they are in.
+- **Ranges instead of wrong numbers:** some values are only rolled when a mob appears, like the size of a slime or the health of a horse. Lexiscope ships small files for these vanilla mobs and shows a range. Mobs that don't use their attack damage, like creepers or skeletons, show how they fight instead.
 - **Real drops** (*planned*): chances are read from the loot tables. No kills or drops are simulated.
 
-<!-- Technical details (network, data format, progress) will be added later. -->
+<!-- Technical details (progress, drops) will be added later. -->
 
 ## Installation
 
@@ -41,7 +40,14 @@ Lexiscope needs no other mods.
 
 ## What it does
 
-Planned building blocks (none of this is in the current version yet):
+What works today, for operators (permission level 2):
+
+| Command | What it shows |
+|---|---|
+| `/lexiscope list [bosses\|mobs]` | How many there are and the list. A long list also goes into a file with all values in the folder `lexiscope/` of the game or server directory |
+| `/lexiscope info <mob>` | Boss or group and how Lexiscope found out, tier, mod, values and where they come from |
+
+Planned building blocks:
 
 - **Bosses** (*planned*): a 3D model, strength, where to find them and how to fight them.
 - **Mobs** (*planned*): the same for normal mobs, with values and drops for the place you are in.
@@ -60,9 +66,40 @@ There is no config yet.
 
 ## Data-driven customization
 
-<!-- Will be added later (planned: data pack files and tags for bosses, mobs and drops). -->
+Everything Lexiscope finds on its own can be changed with a data pack. `/reload` is enough, no restart needed.
 
-Nothing yet. The plan is that packs can change every entry with a data pack.
+**Tags** for entity types (`data/lexiscope/tags/entity_type/`). A tag always wins over a file.
+
+| Tag | Effect |
+|---|---|
+| `lexiscope:tier_1` to `lexiscope:tier_6` | A boss of this tier |
+| `lexiscope:miniboss` | A miniboss, usually together with a tier |
+| `lexiscope:boss` | A boss without a tier |
+| `lexiscope:not_boss` | Never a boss, whatever else says so |
+| `lexiscope:hidden` | Not in the codex at all |
+
+**Files** for a single boss or mob: `data/<namespace>/lexiscope/entries/<name>.json`. Only `entity` is required, and a file only replaces the fields it has. If several files are about the same mob, the later data pack wins field by field. A file for a mod that isn't installed is skipped, and a broken file only loses itself: the log names the file, the field and the reason.
+
+```json
+{
+  "entity": "minecraft:slime",
+  "dimension": "minecraft:overworld",
+  "tier": 1,
+  "attack": "melee",
+  "base_attributes": { "max_health": { "min": 1, "max": 16 }, "armor": 0 },
+  "hidden": false
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `dimension` | Where the mob belongs |
+| `tier` | 1 to 6, makes the mob a boss. A tier tag wins |
+| `attack` | `melee`, `ranged`, `explosion`, `magic` or `none`. With anything but `melee`, the damage only shows if the file also gives `attack_damage` |
+| `base_attributes` | Values the mob only gets when it appears, as a number or as `min` and `max`. Any attribute id works, `max_health` is short for `minecraft:generic.max_health` |
+| `hidden` | `true` leaves the mob out |
+
+The fields `location`, `locations`, `loot_tables`, `extra_drops`, `quests`, `model` and `accepted` are already read and checked, but nothing uses them yet (*planned*). Boss files of Boss Checklist Additions work without changes in the new folder.
 
 ## Mod compatibility
 
@@ -76,8 +113,8 @@ The project uses the MultiLoader layout: shared code in `common`, loader-specifi
 
 | Module | Content |
 |---|---|
-| `common` | Shared code and all resources (language files, icon). Compiles against vanilla Minecraft only, no loader classes. `platform/` holds the service interfaces for everything that differs between loaders |
-| `neoforge` | The `@Mod` entry points (`LexiscopeNeoForge`, `LexiscopeNeoForgeClient`), the NeoForge implementations of the services and `neoforge.mods.toml` |
+| `common` | Shared code and all resources (language files, icon, tags and files for vanilla mobs). Compiles against vanilla Minecraft only, no loader classes. `data/` reads the files, `codex/` finds bosses and mobs, `strength/` calculates values, `network/` has the packets, `server/` and `client/` keep what each side knows, `platform/` holds the service interfaces for everything that differs between loaders |
+| `neoforge` | The `@Mod` entry points (`LexiscopeNeoForge`, `LexiscopeNeoForgeClient`), the NeoForge implementations of the services and `neoforge.mods.toml`. `src/gametest` has the fixed tests, they are never part of the jar |
 | `buildSrc` | Shared Gradle setup of the modules (`multiloader-common`, `multiloader-loader`) |
 
 ## Development
@@ -95,10 +132,9 @@ Requires Java 21. Gradle 9.2.1 (wrapper), ModDevGradle, NeoForge 21.1.
 
 ### Testing
 
-<!-- Testing steps will be added later. -->
-
-1. `runServer` starts up to "Done" with Lexiscope in the mod list.
-2. `runClient` starts up to the main menu with Lexiscope in the mod list.
+1. `./gradlew :neoforge:runGameTestServer` runs all fixed tests without a window (about 20 seconds). One of them lets every vanilla mob really appear 60 times and compares health, armor and damage with what Lexiscope shows. `-Plexiscope.files=<folder>` also reads all boss files of Boss Checklist Additions in that folder.
+2. `runServer` starts up to "Done", the log says how many bosses and mobs were found. Then try `/lexiscope list`.
+3. `runClient` starts up to the main menu with Lexiscope in the mod list.
 
 ## License and credits
 

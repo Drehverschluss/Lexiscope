@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:wither_skeleton",
+  "attack": "melee",
+  "base_attributes": {
+    "attack_damage": 8
+  }
+}

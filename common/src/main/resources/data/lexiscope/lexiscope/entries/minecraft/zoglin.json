@@ -1,0 +1,9 @@
+{
+  "entity": "minecraft:zoglin",
+  "base_attributes": {
+    "attack_damage": {
+      "min": 0.5,
+      "max": 8
+    }
+  }
+}

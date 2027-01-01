@@ -1,0 +1,9 @@
+{
+  "entity": "minecraft:panda",
+  "base_attributes": {
+    "max_health": {
+      "min": 10,
+      "max": 20
+    }
+  }
+}

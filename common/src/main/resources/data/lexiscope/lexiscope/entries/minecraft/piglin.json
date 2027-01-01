@@ -1,0 +1,13 @@
+{
+  "entity": "minecraft:piglin",
+  "base_attributes": {
+    "armor": {
+      "min": 0,
+      "max": 11
+    },
+    "attack_damage": {
+      "min": 5,
+      "max": 8
+    }
+  }
+}

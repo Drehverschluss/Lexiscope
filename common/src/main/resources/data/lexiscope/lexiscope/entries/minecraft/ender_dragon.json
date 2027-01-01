@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:ender_dragon",
+  "dimension": "minecraft:the_end",
+  "attack": "melee",
+  "base_attributes": {
+    "attack_damage": {
+      "min": 5,
+      "max": 10
+    }
+  }
+}

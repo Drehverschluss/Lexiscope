@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:guardian",
+  "attack": "magic",
+  "base_attributes": {
+    "attack_damage": 6
+  }
+}

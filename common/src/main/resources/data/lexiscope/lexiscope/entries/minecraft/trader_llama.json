@@ -1,0 +1,10 @@
+{
+  "entity": "minecraft:trader_llama",
+  "attack": "ranged",
+  "base_attributes": {
+    "max_health": {
+      "min": 15,
+      "max": 30
+    }
+  }
+}

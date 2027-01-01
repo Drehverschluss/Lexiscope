@@ -1,6 +1,7 @@
 package com.drehverschluss.lexiscope.platform;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.platform.services.INetworkHelper;
 import com.drehverschluss.lexiscope.platform.services.IPlatformHelper;
 import java.util.ServiceLoader;
 
@@ -11,6 +12,7 @@ import java.util.ServiceLoader;
  */
 public final class Services {
     public static final IPlatformHelper PLATFORM = load(IPlatformHelper.class);
+    public static final INetworkHelper NETWORK = load(INetworkHelper.class);
 
     private Services() {}
 
