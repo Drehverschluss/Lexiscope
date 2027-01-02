@@ -175,7 +175,7 @@ final class ScreenTests {
     private static void wire(GameTestHelper helper) {
         CodexList list = new CodexList(List.of(boss(EntityType.WITHER, 6, 300, "Minecraft", "minecraft:the_nether"),
                 new Line(EntityType.COW, false, false, 0, 0, MobKind.WATER, "Minecraft", Optional.empty(), Optional.of(new Model(1.5F, List.of(0.5F, -1F), 180)), List.of(1, 5), Optional.empty()),
-                new Line(EntityType.PIG, false, false, 0, 0, MobKind.SPECIAL, "Farm", Optional.empty(), Optional.empty(), List.of(1, 2, 5, 10), Optional.of(new CodexList.Special(3, id("farm:lexiscope_group/gold"), "Gold", "Somewhere", "")))), Optional.empty());
+                new Line(EntityType.PIG, false, false, 0, 0, MobKind.SPECIAL, "Farm", Optional.empty(), Optional.empty(), List.of(1, 2, 5, 10), Optional.of(new CodexList.Special(3, id("farm:lexiscope_group/gold"), "Gold", "Somewhere", "")))), Optional.empty(), true);
         equal(TestList.overTheWire(helper, CodexList.STREAM_CODEC, list, 200), list, "list with level and model");
     }
 }

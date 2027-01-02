@@ -20,6 +20,18 @@ public final class JourneyscopeServerApi {
         throw new UnsupportedOperationException();
     }
 
+    public static int dangerTier(ServerPlayer player) {
+        throw new UnsupportedOperationException();
+    }
+
+    public static int undergroundDangerTier() {
+        throw new UnsupportedOperationException();
+    }
+
+    public static boolean isHidden(ResourceLocation structure) {
+        throw new UnsupportedOperationException();
+    }
+
     public static List<StructureFind> finds(ServerPlayer player, ResourceLocation structure) {
         throw new UnsupportedOperationException();
     }

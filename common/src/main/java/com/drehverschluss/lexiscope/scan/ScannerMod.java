@@ -45,6 +45,15 @@ public interface ScannerMod {
     /** The tier of the danger scanner the player uses right now if it reaches this place, otherwise 0. */
     int dangerTierAt(ServerPlayer player, BlockPos pos);
 
+    /** The tier of the danger scanner the player uses right now, 0 without one and while the scanners are turned off. It may still reach nothing where the player is. */
+    int dangerTier(ServerPlayer player);
+
+    /** The lowest tier of a danger scanner that works below ground and in the Nether, 0 if none does. Can change at any time. */
+    int undergroundDangerTier();
+
+    /** Structures of this kind can be scanned, but nobody ever gets to see where they are. Can change at any time. */
+    boolean isHidden(ResourceLocation structure);
+
     /** Every structure of this kind the player has discovered, in all dimensions. */
     List<Find> finds(ServerPlayer player, ResourceLocation structure);
 }

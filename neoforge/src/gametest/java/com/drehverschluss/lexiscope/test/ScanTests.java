@@ -39,11 +39,14 @@ import com.drehverschluss.lexiscope.scan.Scanners;
 import com.drehverschluss.lexiscope.server.CodexServer;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -92,7 +95,8 @@ final class ScanTests {
         private final Map<UUID, Map<ResourceLocation, Tiers>> tiers = new HashMap<>();
         private final List<Find> finds = new ArrayList<>();
         private boolean active = true;
-        private int danger, reach = 20;
+        private int danger, reach = 20, underground = 3;
+        private final Set<ResourceLocation> secret = new HashSet<>();
 
         private void scan(ServerPlayer player, ResourceLocation structure, int tier, int danger) {
             tiers.computeIfAbsent(player.getUUID(), key -> new HashMap<>()).merge(structure, new Tiers(tier, danger), (a, b) -> new Tiers(Math.max(a.structure(), b.structure()), Math.max(a.danger(), b.danger())));
@@ -112,6 +116,21 @@ final class ScanTests {
         @Override
         public int dangerTierAt(ServerPlayer player, BlockPos pos) {
             return Math.max(Math.abs(pos.getX() - player.getBlockX()), Math.abs(pos.getZ() - player.getBlockZ())) <= reach ? danger : 0;
+        }
+
+        @Override
+        public int dangerTier(ServerPlayer player) {
+            return active ? danger : 0;
+        }
+
+        @Override
+        public int undergroundDangerTier() {
+            return underground;
+        }
+
+        @Override
+        public boolean isHidden(ResourceLocation structure) {
+            return secret.contains(structure);
         }
 
         @Override
@@ -173,7 +192,7 @@ final class ScanTests {
         equal(read.broken().size(), 2, "broken: " + read.broken());
         equal(read.steps().size(), 2, "the kills beside a broken block for bosses are fine");
         BossSteps steps = read.bosses();
-        equal(Stream.of(Step.values()).map(steps::of).toList(), List.of(3, 1, 2, 1, 2, 4, 3), "every number by itself");
+        equal(Stream.of(Step.values()).map(steps::of).toList(), List.of(3, 1, 2, 1, 2, 4), "every number by itself");
         equal(steps.sight(2, 4, false), Sight.NOTHING, "it takes a structure scanner 3 to see it at all");
         equal(steps.sight(0, 1, true), Sight.of(Part.NAME, Part.STRENGTH, Part.FIGHT), "or a meeting");
         equal(steps.needed(List.of(Step.FIGHT), 3), 3, "what a weaker scanner can't reach needs a better one");
@@ -417,6 +436,22 @@ final class ScanTests {
             run.mod.active = true;
             run.server.checkSettings();
             equal(run.sees(bot, BOSS), "nothing", "and on again");
+            // Somebody changes the config of the other mod while the server runs.
+            for (int tier : new int[] {2, 0, 3}) {
+                run.mod.underground = tier;
+                run.server.checkSettings();
+                equal(run.server.list(bot.player).lines().stream().flatMap(line -> line.clue().stream()).map(Clue::least).collect(Collectors.toSet()), Set.of(1, tier), "the tier that works below ground");
+            }
+            that(!run.server.list(bot.player).scans(), "scans say nothing about mobs that are open");
+            Services.PLATFORM.setMobsByKills(true);
+            run.server.checkSettings();
+            that(run.server.list(bot.player).scans(), "they count like a kill");
+            run.mod.active = false;
+            run.server.checkSettings();
+            that(!run.server.list(bot.player).scans(), "not while they are turned off");
+            run.mod.active = true;
+            Services.PLATFORM.setMobsByKills(false);
+            run.server.checkSettings();
             Scanners.set(null);
             run.server.checkSettings();
             equal(run.sees(bot, BOSS), S4, "without the mod: open");
@@ -425,6 +460,21 @@ final class ScanTests {
                 @Override
                 public boolean isActive() {
                     throw new NoSuchMethodError("thrown on purpose by the test");
+                }
+
+                @Override
+                public int dangerTier(ServerPlayer player) {
+                    return 0;
+                }
+
+                @Override
+                public int undergroundDangerTier() {
+                    return 3;
+                }
+
+                @Override
+                public boolean isHidden(ResourceLocation structure) {
+                    return false;
                 }
 
                 @Override
@@ -459,7 +509,9 @@ final class ScanTests {
             equal(details.finds(), Optional.of(List.of(find)), "found");
             equal(TestList.overTheWire(run.helper, MobDetails.STREAM_CODEC, details, 1000), details, "details with a place");
             equal(run.server.list(bot.player).lines().stream().filter(Line::found).map(Line::id).toList(), List.of(id(BOSS)), "the pin in the list");
-            run.mod.finds.clear();
+            run.mod.secret.add(VILLAGE);
+            equal(run.server.answer(bot.player, request).orElseThrow().finds().map(List::size), Optional.of(run.mod.finds.stream().anyMatch(one -> one.structure().equals(OUTPOST)) ? 1 : 0), "its other structure is still one to look for");
+            run.mod.secret.add(OUTPOST);
             that(run.server.answer(bot.player, request).orElseThrow().finds().isEmpty(), "a structure that is never shown on the map has no button");
             that(run.server.answer(bot.player, new MobRequest(run.mob(LOOSE).key(), false)).orElseThrow().finds().isEmpty(), "and a boss without a structure neither");
 
@@ -477,7 +529,7 @@ final class ScanTests {
     private static void list(GameTestHelper helper) {
         Clue clue = new Clue(1, true), deep = new Clue(3, true);
         CodexList list = new CodexList(List.of(ScreenTests.boss(EntityType.WITHER, 6, 300, "Minecraft", "minecraft:the_nether").seen(true, true, Optional.empty()), ScreenTests.boss(EntityType.WARDEN, 3, 0, "Minecraft", "minecraft:overworld").seen(false, false, Optional.of(deep)),
-                Line.hidden(0, 3, clue), Line.hidden(1, 3, deep), Line.hidden(2, 0, clue)), Optional.of(BossSteps.USUAL));
+                Line.hidden(0, 3, clue), Line.hidden(1, 3, deep), Line.hidden(2, 0, clue)), Optional.of(BossSteps.USUAL), true);
         equal(TestList.overTheWire(helper, CodexList.STREAM_CODEC, list, 120), list, "over the wire");
         List<Line> sorted = Section.BOSSES.of(list.lines(), ScreenTexts::name);
         equal(sorted.stream().map(Line::tier).toList(), List.of(3, 3, 3, 6, 0), "by tier");
@@ -490,6 +542,9 @@ final class ScanTests {
         equal(ScreenTexts.scannerHint(sorted.get(1), BossSteps.USUAL), "Scan its structure with a danger scanner.", "hint");
         equal(ScreenTexts.scannerHint(sorted.get(2), BossSteps.USUAL), "Scan its structure with Danger Scanner 3 or better. Weaker ones don't work there.", "hint below ground");
         equal(ScreenTexts.scannerHint(Line.hidden(0, 1, new Clue(1, false)), BossSteps.USUAL), "Use a danger scanner when you meet it.", "hint without a structure");
+        Line never = Line.hidden(0, 1, new Clue(0, true));
+        equal(ScreenTexts.scannerHint(never, BossSteps.USUAL) + " " + ScreenTexts.scanner(never, BossSteps.USUAL, "this", Step.FIGHT), "No danger scanner works there. A victory shows it. No danger scanner works there. A victory shows it.", "no tier that would be wrong");
+        equal(List.of(ScreenTexts.afterKills(1, false), ScreenTexts.afterKills(1, true), ScreenTexts.afterKills(20, true)), List.of("after 1 kill", "after 1 kill or a scan", "after 20 kills"), "what shows a mob");
     }
 
     private static void stops() {
@@ -576,7 +631,7 @@ final class ScanTests {
             ClientCodex.joined(sent::add);
             // The same mob in one mod, twice, and once in another mod.
             Line one = ScreenTests.boss(EntityType.ZOMBIE, 0, 0, "A", "minecraft:overworld"), two = ScreenTests.boss(EntityType.HUSK, 0, 0, "A", "minecraft:overworld");
-            ClientCodex.receive(new CodexList(List.of(one, two), Optional.empty()));
+            ClientCodex.receive(new CodexList(List.of(one, two), Optional.empty(), false));
             equal(ScreenTexts.name(one) + ", " + ScreenTexts.name(two), "Zombie, Husk", "other names stay");
         } finally {
             ClientCodex.left();

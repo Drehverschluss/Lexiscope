@@ -9,7 +9,6 @@
     "more_players": 2,
     "fight": 2,
     "drops": 3,
-    "chances": 4,
-    "below_ground": 3
+    "chances": 4
   }
 }

@@ -48,6 +48,21 @@ final class JourneyscopeScanners implements ScannerMod {
     }
 
     @Override
+    public int dangerTier(ServerPlayer player) {
+        return JourneyscopeServerApi.dangerTier(player);
+    }
+
+    @Override
+    public int undergroundDangerTier() {
+        return JourneyscopeServerApi.undergroundDangerTier();
+    }
+
+    @Override
+    public boolean isHidden(ResourceLocation structure) {
+        return JourneyscopeServerApi.isHidden(structure);
+    }
+
+    @Override
     public List<Find> finds(ServerPlayer player, ResourceLocation structure) {
         return JourneyscopeServerApi.finds(player, structure).stream().map(find -> new Find(find.structure(), find.dimension().location(), find.pos(), find.done())).toList();
     }

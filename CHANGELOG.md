@@ -9,9 +9,10 @@
 - Files for the vanilla mobs whose values are rolled or whose attack is not close combat.
 - The server sends the list to every client that has Lexiscope, details only on request. Joining works even if only one side has it.
 - Knows where to find mobs: from data packs, from its own files, from the spawn lists of biomes and structures, and from the building parts of structures. The search runs in the background and its result is kept with the world. The structure of a boss nobody knows a place for is learned at the first meeting.
-- A screen for bosses, opened with N or a button in the inventory: a list with search and filters, a turning 3D model, strength, where to find the boss, how to fight it, and your kills, deaths and best attempt. It has its own small pixel font that is sharp at every GUI scale, and it lowers the scale for as long as it is open if the window is too small.
+- A screen for bosses, opened with N or a bookmark at the inventory: a list with search and filters, a turning 3D model, strength, where to find the boss, how to fight it, and your kills, deaths and best attempt. It has its own small pixel font that is sharp at every GUI scale, and it lowers the scale for as long as it is open if the window is too small.
 - Short tips for the four vanilla bosses. Resource packs can add texts for others.
-- The button in the inventory can be moved or switched off in the game, with a preview, or in `config/lexiscope-client.toml`.
+- A bookmark at the left edge of the inventory, also in creative mode, that slides out below the mouse and shows its name. It makes room for the recipe book and for bookmarks and small buttons of other mods, and JEI, EMI and REI keep their lists off it. Its height can be changed, or it can be switched off.
+- A settings screen with every option of both config files: sections on the left, previews of the styles and of the bookmark, and Done, Cancel and Defaults. What can't be changed right now is gray and says why.
 - Four styles for the screen: Original, Hudscope, Vanilla and Ashen. Switched with a small button on the screen or in the settings, valid right away, and the button can be hidden. Resource packs can change them or add their own.
 - Icons for dimensions that resource packs can change.
 - Counts the progress of every player in the world: kills, deaths, and for bosses victories and the best attempt. Everybody who has hurt a boss gets the victory, also through a companion. Existing worlds start with the statistics of Minecraft.
@@ -53,6 +54,8 @@
 - Bosses stand clearly larger on the pedestal than all other mobs. Long and winged bodies are measured as they are drawn, so nothing floats above it or sinks in, and models that only show after a moment are there as well.
 - Journeyscope: a button on the page of a boss or mob opens the map at its structure, a pin in the list marks bosses whose structure you have found. Several structures come one after the other, the nearest one that is not done first.
 - Optional, with the scanners of Journeyscope: bosses start as "????????", and structure and danger scanners show more and more about them, everybody alone. Off by default, in the server config or with `/lexiscope unlocking bosses`. A victory shows everything, and data packs can change which tier shows what.
+- Gearscope: Lexiscope has a button in its window, Esc leads back to it. Its style and its setting for the GUI scale count for both, also if they change while Lexiscope is open, and the two windows lie on exactly the same pixels.
+- For other mods: small buttons next to the model, and a way to open the page of a mob that never tells anything about hidden bosses.
 - With these scanners, a mob in range of a danger scanner counts like the first kill where normal mobs are unlocked by kills.
 - A short line above the hotbar when something was unlocked. Every player can turn it off.
 - Mobs that always hold a weapon show their attack with it, like the Deepling or the Draugr of L_Ender's Cataclysm.

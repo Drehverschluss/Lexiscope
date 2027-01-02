@@ -1,6 +1,8 @@
 package com.drehverschluss.lexiscope.client.screen;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.api.LexiscopeModButtons;
+import com.drehverschluss.lexiscope.api.LexiscopeModButtons.ModButton;
 import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.client.ClientDrops;
 import com.drehverschluss.lexiscope.client.DimensionIcons;
@@ -41,6 +43,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,13 +52,18 @@ import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -65,7 +73,9 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
     private static final Model PLAIN = new Model(1, List.of(0F, 0F), 0);
     private static final ResourceLocation STYLE_ICON = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/style_button.png");
     /** Milliseconds: details that are missing or not complete yet are asked for again, and until then nothing flickers. */
-    private static final long ASK_AGAIN = 1000, PATIENCE = 400, ANSWER = 1200;
+    private static final long ASK_AGAIN = 1000, PATIENCE = 400, ANSWER = 1200, REOPENING = 1500;
+    /** From one button of another mod to the next, in pixels of the background picture. */
+    private static final int MOD_BUTTON_GAP = 4;
 
     private enum Drag { NONE, MODEL, LIST, PAGE, PANEL }
 
@@ -77,6 +87,18 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
     private static Tab tab = Tab.INFO;
     private static boolean showsTables;
 
+    /** How far the page was scrolled when the screen was closed. */
+    private record LastPage(ResourceLocation entry, Tab tab, int at) {}
+
+    @Nullable
+    private static LastPage lastPage;
+
+    /** Where Esc leads to, null for the game. */
+    @Nullable
+    private final Screen parent;
+    /** The entry to begin with, null for the last one. */
+    @Nullable
+    private final EntityType<?> wanted;
     private final MobModel model = new MobModel();
     private SearchField search;
 
@@ -110,6 +132,9 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
 
     private int columns = 3;
     private final Scroller page = new Scroller();
+    /** What is still to be scrolled as it was, as soon as there is enough on the page. */
+    @Nullable
+    private LastPage reopening;
     /** In place of the list, null for the list. */
     @Nullable
     private Panel panel;
@@ -124,9 +149,22 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
     /** The item below the mouse, and the one a click would mean. */
     private ItemStack hovered = ItemStack.EMPTY, picked = ItemStack.EMPTY;
     private Canvas.Rect searchPlace = new Canvas.Rect(0, 0, 0, 0), modelPlace = searchPlace, listPlace = searchPlace, pagePlace = searchPlace, stylePlace = searchPlace;
+    /** Buttons of other mods, each one with its place. */
+    private final Map<ModButton, Canvas.Rect> modButtons = new LinkedHashMap<>();
 
     public CodexScreen() {
+        this(null, null);
+    }
+
+    /** @param parent Esc leads back to it. If it is the window of a container, that has to stay open below this one */
+    public CodexScreen(@Nullable Screen parent) {
+        this(parent, null);
+    }
+
+    private CodexScreen(@Nullable Screen parent, @Nullable EntityType<?> wanted) {
         super(Component.translatable("lexiscope.screen.title"));
+        this.parent = parent;
+        this.wanted = wanted;
         for (Section section : Section.values()) shelves.put(section, new Shelf(section));
     }
 
@@ -136,6 +174,27 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         Canvas.forgetTexts();
         ItemNames.forget();
         EntryNames.forget();
+    }
+
+    /** In place of the open inventory. */
+    public static void openFromInventory() {
+        closeInventory();
+        Minecraft.getInstance().setScreen(new CodexScreen());
+    }
+
+    /** From whatever is open right now. There has to be a page about this mob. */
+    public static void openPage(EntityType<?> mob) {
+        Screen now = Minecraft.getInstance().screen;
+        boolean isInventory = now instanceof AbstractContainerScreen;
+        if (isInventory) closeInventory();
+        Minecraft.getInstance().setScreen(new CodexScreen(isInventory ? null : now, mob));
+    }
+
+    /** Like the game does, also for the server: what is in the crafting grid or at the mouse goes back. Without closing the screen, then the mouse would jump to the middle. */
+    private static void closeInventory() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        player.connection.send(new ServerboundContainerClosePacket(player.containerMenu.containerId));
+        player.containerMenu = player.inventoryMenu;
     }
 
     private ScreenMemory memory() {
@@ -153,6 +212,11 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         height = minecraft.getWindow().getGuiScaledHeight();
         boolean isFirst = search == null;
         if (isFirst) {
+            if (wanted != null) ClientCodex.lines().stream().filter(line -> line.type() == wanted && line.special().isEmpty()).findFirst().ifPresent(line -> {
+                Section section = line.boss() ? Section.BOSSES : Section.MOBS;
+                memory().open(section);
+                memory().select(section, line.id());
+            });
             shelf = shelves.get(memory().section());
             search = new SearchField(font, Component.translatable("lexiscope.screen.search"));
             search.setResponder(text -> {
@@ -174,6 +238,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         if (!isFirst && selected != null) ask();
         // Back from the choice of a style, or after another size of the window, the list is where it was.
         if (isFirst || columns != before) showSelected();
+        if (isFirst && lastPage != null && selected != null && lastPage.tab == tab && lastPage.entry.equals(selected.id())) reopening = lastPage;
     }
 
     /** The game would put the cursor into the search field. */
@@ -182,9 +247,17 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
 
     @Override
     public void removed() {
+        lastPage = selected == null || selected.isHidden() ? null : new LastPage(selected.id(), tab, page.at());
         model.close();
         memory().save();
         GuiScaleOverride.restore(minecraft);
+    }
+
+    @Override
+    public void onClose() {
+        // The server can have closed the container below it in the meantime.
+        boolean isGone = parent instanceof AbstractContainerScreen<?> container && (minecraft.player == null || minecraft.player.containerMenu != container.getMenu());
+        minecraft.setScreen(isGone ? null : parent);
     }
 
     /** The server has to answer while the screen is open. */
@@ -261,6 +334,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
 
     private void select(@Nullable Line entry) {
         boolean other = entry == null || selected == null || entry.key() != selected.key();
+        reopening = null;
         selected = shelf.selected = entry;
         if (other) {
             page.to(0);
@@ -307,6 +381,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         graphics.blit(style.background(), canvas.left, canvas.top, Canvas.WIDTH, Canvas.HEIGHT, 0, 0, style.width(), style.height(), style.width(), style.height());
         graphics.drawManaged(() -> draw(canvas));
         styleIcon(canvas);
+        modIcons(canvas);
         spots = canvas.spots;
         hovered = canvas.tipItem();
         picked = canvas.picked();
@@ -321,6 +396,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         modelPlace = canvas.area(StyleArea.MODEL);
         pagePlace = canvas.area(StyleArea.PAGE);
         styleButton(canvas);
+        modButtons(canvas);
         if (ClientCodex.state() != ClientCodex.State.READY) message(canvas);
         else {
             filterButtons(canvas);
@@ -349,7 +425,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         stylePlace = ClientServices.CLIENT.styleButton() && Styles.canChoose() ? canvas.area(StyleArea.STYLE_BUTTON) : new Canvas.Rect(0, 0, 0, 0);
         if (stylePlace.width() == 0) return;
         canvas.buttonBox(stylePlace, false);
-        canvas.spot(stylePlace, () -> minecraft.setScreen(new StyleScreen(this)));
+        canvas.spot(stylePlace, () -> minecraft.setScreen(ClientServices.CLIENT.settings(this)));
         canvas.tip(stylePlace, List.of(Component.translatable("lexiscope.screen.style", canvas.style.name()), Component.translatable("lexiscope.screen.style.click").withStyle(ChatFormatting.GRAY), Component.translatable("lexiscope.screen.style.right_click").withStyle(ChatFormatting.GRAY)));
     }
 
@@ -365,6 +441,48 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         canvas.graphics.blit(STYLE_ICON, 0, 0, 0, 0, 32, 32, 32, 32);
         canvas.end();
         RenderSystem.disableBlend();
+    }
+
+    /** Below the button for the style, and in its place if that is not there. If they don't fit beside the model, they go on in another column. */
+    private void modButtons(Canvas canvas) {
+        modButtons.clear();
+        List<ModButton> visible = LexiscopeModButtons.visible();
+        if (visible.isEmpty()) return;
+        Style.Box first = canvas.style.area(StyleArea.STYLE_BUTTON), model = canvas.style.area(StyleArea.MODEL);
+        int step = first.height() + MOD_BUTTON_GAP, rows = Math.max(1, (model.y() + model.height() - first.y()) / step), at = stylePlace.width() == 0 ? 0 : 1;
+        for (ModButton button : visible) {
+            int x = canvas.size(first.x() - at / rows * (first.width() + MOD_BUTTON_GAP)), y = canvas.size(first.y() + at % rows * step);
+            Canvas.Rect place = new Canvas.Rect(x, y, canvas.size(first.width()), canvas.size(first.height()));
+            List<Component> tip = new ArrayList<>();
+            if (!LexiscopeModButtons.safely(button, () -> tip.addAll(button.tooltipLines()))) continue;
+            canvas.buttonBox(place, false);
+            canvas.spot(place, () -> LexiscopeModButtons.safely(button, () -> {
+                button.onClick(this);
+                return true;
+            }));
+            canvas.tip(place, tip);
+            modButtons.put(button, place);
+            at++;
+        }
+    }
+
+    /** As if every button was 16 GUI pixels large, whatever it really is. */
+    private void modIcons(Canvas canvas) {
+        modButtons.forEach((button, place) -> {
+            float pad = 2F * canvas.line, size = (place.width() - 2 * pad) / 16;
+            canvas.graphics.pose().pushPose();
+            canvas.begin();
+            canvas.graphics.pose().translate(place.x() + pad, place.y() + pad, 0);
+            canvas.graphics.pose().scale(size, size, 1);
+            RenderSystem.enableBlend();
+            LexiscopeModButtons.safely(button, () -> {
+                button.renderIcon(canvas.graphics, 0, 0, 16);
+                return true;
+            });
+            RenderSystem.disableBlend();
+            canvas.end();
+            canvas.graphics.pose().popPose();
+        });
     }
 
     /** Instead of everything else. */
@@ -525,7 +643,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         boolean tried = progress.best() < 1;
         int kills = Math.max(ClientCodex.kills(selected.key()), progress.kills()), next = Steps.next(selected.steps(), kills);
         List<Number> numbers = new ArrayList<>(List.of(
-                new Number("kills", Items.IRON_SWORD, ScreenTexts.number(kills, locale), next > 0 ? ScreenTexts.text("next_at", next) : "", next > 0 ? List.of(Component.translatable("lexiscope.screen.next_at.hover", next)) : List.of()),
+                new Number("kills", Items.IRON_SWORD, ScreenTexts.number(kills, locale), next > 0 ? ScreenTexts.text("next_at", next) : "", next > 0 ? List.of(Component.translatable(next > 1 ? "lexiscope.screen.next_at.hover" : ClientCodex.scans() ? "lexiscope.screen.next_at.hover.scan" : "lexiscope.screen.next_at.hover.one", next)) : List.of()),
                 new Number("deaths", Items.SKELETON_SKULL, selected.isHidden() ? ScreenTexts.text("hidden.value") : known ? ScreenTexts.number(progress.deaths(), locale) : "", "", List.of())));
         if (selected.boss()) numbers.add(new Number("best", Items.GOLDEN_APPLE, selected.isHidden() ? ScreenTexts.text("hidden.value") : !known ? "" : tried ? Math.max(1, Math.round(progress.best() * 100)) + "%" : "–", tried ? ScreenTexts.text("best.left") : "", List.of(Component.translatable("lexiscope.screen.best.long"), Component.translatable("lexiscope.screen.best.hover").withStyle(ChatFormatting.GRAY))));
         // At GUI scale 1 and in some languages the words are too wide for the bar, then pictures say the same.
@@ -577,6 +695,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
             canvas.textIn(ScreenTexts.text("tab." + one.name().toLowerCase(Locale.ROOT)), place, isOpen ? StyleColor.TAB_SELECTED_TEXT : StyleColor.TAB_TEXT);
             if (!isOpen) canvas.spot(place, () -> {
                 tab = one;
+                reopening = null;
                 page.to(0);
                 panel = null;
                 selectedAt = Util.getMillis();
@@ -586,6 +705,10 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
 
         Canvas.Rect body = new Canvas.Rect(area.x(), y, area.width(), area.bottom() - y);
         boolean isLate = Util.getMillis() - selectedAt > PATIENCE;
+        if (reopening != null && (page.most() >= reopening.at || Util.getMillis() - selectedAt > REOPENING)) {
+            page.to(reopening.at);
+            reopening = null;
+        }
         int top = body.y() - page.at();
         canvas.clip(body);
         int end = switch (tab) {
@@ -756,9 +879,14 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         int x = pixelX(mouseX), y = pixelY(mouseY), by = (int) -Math.signum(scrollY);
         if (listPlace.has(x, y)) (panel == null ? shelf.list.scroller : panel.scroller).by(by);
         else if (shelf.filter.has(x, y)) shelf.filter.by(by);
-        else if (pagePlace.has(x, y)) page.by(by * 2 * canvas(null, mouseX, mouseY).lineHeight(Styles.active().fonts(scale()).text()));
+        else if (pagePlace.has(x, y)) scrollPage(by * 2 * canvas(null, mouseX, mouseY).lineHeight(Styles.active().fonts(scale()).text()));
         else return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         return true;
+    }
+
+    private void scrollPage(int by) {
+        reopening = null;
+        page.by(by);
     }
 
     // ------------------------------------------------------------ keys

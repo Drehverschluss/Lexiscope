@@ -28,15 +28,16 @@ import net.minecraft.world.entity.EntityType;
  * request.
  *
  * @param scanner which scanner shows what about a boss, empty if nothing about bosses is hidden
+ * @param scans a normal mob in range of a danger scanner counts like the first kill
  */
-public record CodexList(List<Line> lines, Optional<BossSteps> scanner) implements CustomPacketPayload {
+public record CodexList(List<Line> lines, Optional<BossSteps> scanner, boolean scans) implements CustomPacketPayload {
     public static final Type<CodexList> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "list"));
     public static final StreamCodec<RegistryFriendlyByteBuf, CodexList> STREAM_CODEC = StreamCodec.ofMember(CodexList::write, CodexList::read);
 
     /**
      * What a player can do to learn more about a boss. Also says where it lives, but only as much as somebody needs who wants to scan it.
      *
-     * @param least the lowest tier of a danger scanner that works there, 1 if all of them do
+     * @param least the lowest tier of a danger scanner that works there, 1 if all of them do, 0 if none does
      * @param inStructure its structure can be scanned, otherwise only the boss itself
      */
     public record Clue(int least, boolean inStructure) {}
@@ -93,9 +94,10 @@ public record CodexList(List<Line> lines, Optional<BossSteps> scanner) implement
     /**
      * @param levels asked for bosses only
      * @param byKills players unlock normal mobs by kills
+     * @param scans see {@link CodexList}
      */
-    public static CodexList of(Codex codex, PlaceIndex places, ToIntFunction<CodexMob> levels, boolean byKills) {
-        return new CodexList(codex.entries().stream().map(mob -> line(mob, places, levels, byKills)).toList(), Optional.empty());
+    public static CodexList of(Codex codex, PlaceIndex places, ToIntFunction<CodexMob> levels, boolean byKills, boolean scans) {
+        return new CodexList(codex.entries().stream().map(mob -> line(mob, places, levels, byKills)).toList(), Optional.empty(), scans);
     }
 
     /** The dimension is only sent for bosses, the screen sorts them by it. Without a file it is the one of the first place. */
@@ -144,6 +146,7 @@ public record CodexList(List<Line> lines, Optional<BossSteps> scanner) implement
         });
         to.writeCollection(hidden, (out, line) -> out.writeByte(line.tier << 4 | clue(line.clue.orElseThrow())));
         to.writeOptional(scanner, BossSteps.STREAM_CODEC);
+        to.writeBoolean(scans);
     }
 
     private static int clue(Clue clue) {
@@ -174,7 +177,7 @@ public record CodexList(List<Line> lines, Optional<BossSteps> scanner) implement
             int bits = from.readByte();
             lines.add(Line.hidden(i, bits >> 4 & 7, clue(bits & 15)));
         }
-        return new CodexList(List.copyOf(lines), from.readOptional(BossSteps.STREAM_CODEC));
+        return new CodexList(List.copyOf(lines), from.readOptional(BossSteps.STREAM_CODEC), from.readBoolean());
     }
 
     @Override

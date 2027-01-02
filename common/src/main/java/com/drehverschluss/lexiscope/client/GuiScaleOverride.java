@@ -19,7 +19,7 @@ public final class GuiScaleOverride {
     public static void apply(Minecraft minecraft, int requiredWidth, int requiredHeight) {
         Window window = minecraft.getWindow();
         int own = ownScale(minecraft), scale = own;
-        if (ClientServices.CLIENT.autoScale()) while (scale > 1 && !fits(window, scale, requiredWidth, requiredHeight)) scale--;
+        if (isOn()) while (scale > 1 && !fits(window, scale, requiredWidth, requiredHeight)) scale--;
         if (!fits(window, scale, requiredWidth, requiredHeight) && !warnedTooSmall) {
             warnedTooSmall = true;
             Constants.LOG.warn("Lexiscope: the screen needs {} x {} GUI pixels, the window with {} x {} pixels is too small for that at GUI scale {}. It is cut off.",
@@ -27,6 +27,12 @@ public final class GuiScaleOverride {
         }
         if (window.getGuiScale() != scale) set(minecraft, scale);
         active = scale != own;
+    }
+
+    /** With a {@link Partner} its setting counts for both. */
+    private static boolean isOn() {
+        Boolean given = Partner.autoScale();
+        return given == null ? ClientServices.CLIENT.autoScale() : given;
     }
 
     /** Back to the scale of the game, safe to call at any time. */

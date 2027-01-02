@@ -1,20 +1,16 @@
 package com.drehverschluss.lexiscope.platform;
 
 import com.drehverschluss.lexiscope.LexiscopeClientConfig;
+import com.drehverschluss.lexiscope.client.LexiscopeSettings;
 import com.drehverschluss.lexiscope.platform.services.IClientHelper;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.neoforge.client.ClientHooks;
 
 public class NeoForgeClientHelper implements IClientHelper {
     @Override
     public boolean autoScale() {
         return LexiscopeClientConfig.AUTO_SCALE.get();
-    }
-
-    @Override
-    public void setAutoScale(boolean on) {
-        LexiscopeClientConfig.AUTO_SCALE.set(on);
-        LexiscopeClientConfig.SPEC.save();
     }
 
     @Override
@@ -34,48 +30,23 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
-    public void setStyleButton(boolean on) {
-        LexiscopeClientConfig.SHOW_STYLE_BUTTON.set(on);
-        LexiscopeClientConfig.SPEC.save();
-    }
-
-    @Override
     public boolean unlockMessages() {
         return LexiscopeClientConfig.UNLOCK_MESSAGES.get();
     }
 
     @Override
-    public void setUnlockMessages(boolean on) {
-        LexiscopeClientConfig.UNLOCK_MESSAGES.set(on);
-        LexiscopeClientConfig.SPEC.save();
+    public boolean bookmark() {
+        return LexiscopeClientConfig.SHOW_BOOKMARK.get();
     }
 
     @Override
-    public boolean inventoryButton() {
-        return LexiscopeClientConfig.SHOW_BUTTON.get();
+    public int bookmarkHeight() {
+        return LexiscopeClientConfig.BOOKMARK_HEIGHT.get();
     }
 
     @Override
-    public void setInventoryButton(boolean on) {
-        LexiscopeClientConfig.SHOW_BUTTON.set(on);
-        LexiscopeClientConfig.SPEC.save();
-    }
-
-    @Override
-    public int buttonX(boolean creative) {
-        return (creative ? LexiscopeClientConfig.CREATIVE_X : LexiscopeClientConfig.BUTTON_X).get();
-    }
-
-    @Override
-    public int buttonY(boolean creative) {
-        return (creative ? LexiscopeClientConfig.CREATIVE_Y : LexiscopeClientConfig.BUTTON_Y).get();
-    }
-
-    @Override
-    public void setButton(boolean creative, int x, int y) {
-        (creative ? LexiscopeClientConfig.CREATIVE_X : LexiscopeClientConfig.BUTTON_X).set(x);
-        (creative ? LexiscopeClientConfig.CREATIVE_Y : LexiscopeClientConfig.BUTTON_Y).set(y);
-        LexiscopeClientConfig.SPEC.save();
+    public Screen settings(Screen parent) {
+        return new LexiscopeSettings(parent);
     }
 
     @Override

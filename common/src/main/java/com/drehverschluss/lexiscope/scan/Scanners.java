@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class Scanners {
     @Nullable
     private static ScannerMod mod;
+    private static volatile boolean wereActive;
 
     private Scanners() {}
 
@@ -39,7 +40,12 @@ public final class Scanners {
     }
 
     public static boolean areActive() {
-        return ask(ScannerMod::isActive, false);
+        return wereActive = ask(ScannerMod::isActive, false);
+    }
+
+    /** The last answer of {@link #areActive}, for the settings in an own world: the other mod itself only answers the thread of the server. */
+    public static boolean wereActive() {
+        return wereActive;
     }
 
     public static Map<ResourceLocation, ScannerMod.Tiers> tiers(ServerPlayer player) {
@@ -48,6 +54,18 @@ public final class Scanners {
 
     public static int dangerTierAt(ServerPlayer player, BlockPos pos) {
         return ask(one -> one.dangerTierAt(player, pos), 0);
+    }
+
+    public static int dangerTier(ServerPlayer player) {
+        return ask(one -> one.dangerTier(player), 0);
+    }
+
+    public static int undergroundDangerTier() {
+        return ask(ScannerMod::undergroundDangerTier, 0);
+    }
+
+    public static boolean isHidden(ResourceLocation structure) {
+        return ask(one -> one.isHidden(structure), false);
     }
 
     public static List<ScannerMod.Find> finds(ServerPlayer player, ResourceLocation structure) {

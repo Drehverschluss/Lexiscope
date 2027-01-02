@@ -82,7 +82,7 @@ public final class CodexServer {
     private PlaceIndex places = PlaceIndex.EMPTY;
     private DropBook drops;
     /** With everything in it, see {@link Unlocking#list} for the one a player gets. */
-    private CodexList list = new CodexList(List.of(), Optional.empty());
+    private CodexList list = new CodexList(List.of(), Optional.empty(), false);
     private final Unlocking unlocking;
     /** What every player was told last. The numbers of its lines are only true for the place the player was at. */
     private final Map<UUID, Told> told = new HashMap<>();
@@ -167,7 +167,7 @@ public final class CodexServer {
 
     private void buildList() {
         unlocking.readSettings();
-        list = CodexList.of(codex, places, boss -> levels.getOrDefault(boss.type(), 0), unlocking.byKills());
+        list = CodexList.of(codex, places, boss -> levels.getOrDefault(boss.type(), 0), unlocking.byKills(), unlocking.byScan());
     }
 
     private void search() {

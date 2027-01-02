@@ -4,9 +4,10 @@ plugins {
 }
 
 // The fixed tests: a mod of its own (lexiscope_tests) that is never part of the jar.
-// src/journeyscope only has the empty outside of the classes of Journeyscope that Lexiscope calls, for a computer without its jar (like the one of GitHub). Never part of the jar.
+// src/journeyscope and src/gearscope only have the empty outside of the classes of these mods that Lexiscope calls, for a computer without their jars (like the one of GitHub). Never part of the jar.
 sourceSets {
     journeyscope
+    gearscope
     gametest {
         compileClasspath += sourceSets.main.output
     }
@@ -16,6 +17,7 @@ neoForge {
     version = neo_version
     addModdingDependenciesTo(sourceSets.gametest)
     addModdingDependenciesTo(sourceSets.journeyscope)
+    addModdingDependenciesTo(sourceSets.gearscope)
     // The access transformer of common also applies here
     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
     if (at.exists()) {
@@ -121,6 +123,24 @@ repositories {
         }
         filter { includeGroup 'me.fzzyhmstrs' }
     }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Shedaniel'
+                url = 'https://maven.shedaniel.me'
+            }
+        }
+        filter { includeGroupAndSubgroups 'me.shedaniel' }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'TerraformersMC'
+                url = 'https://maven.terraformersmc.com/releases'
+            }
+        }
+        filter { includeGroup 'dev.emi' }
+    }
 }
 
 // 'localRuntime': present in the dev runs only, never pulled by dependents of this mod
@@ -129,8 +149,9 @@ configurations {
     gametestCompileOnly.extendsFrom compileOnly
 }
 
-// Journeyscope is in no repository for libraries: its project lies next to this one.
+// Journeyscope and Gearscope are in no repository for libraries: their projects lie next to this one.
 def journeyscopeJar = rootProject.file("../Journeyscope/neoforge/build/libs/journeyscope-neoforge-${journeyscope_version}+${minecraft_version}.jar")
+def gearscopeJar = rootProject.file("../Gearscope/build/libs/gearscope-${gearscope_version}.jar")
 
 dependencies {
     // Local test mods (git-ignored libs/test), only present in the dev runs
@@ -152,6 +173,10 @@ dependencies {
     compileOnly("dev.shadowsoffire:Apotheosis:${apotheosis_version}") { transitive = false }
     compileOnly("dev.shadowsoffire:ApothicAttributes:${apothic_attributes_version}") { transitive = false }
     compileOnly("dev.shadowsoffire:Placebo:${placebo_version}") { transitive = false }
+    compileOnly("dev.emi:emi-neoforge:${emi_version}+${minecraft_version}") { transitive = false }
+    compileOnly("me.shedaniel:RoughlyEnoughItems-neoforge:${rei_version}") { transitive = false }
+    compileOnly("me.shedaniel.cloth:basic-math:${basic_math_version}") { transitive = false }
+    compileOnly(gearscopeJar.exists() ? files(gearscopeJar) : sourceSets.gearscope.output)
     compileOnly(journeyscopeJar.exists() ? files(journeyscopeJar) : sourceSets.journeyscope.output)
 }
 

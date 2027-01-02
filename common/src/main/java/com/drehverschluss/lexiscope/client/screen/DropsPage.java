@@ -170,7 +170,7 @@ final class DropsPage {
     /** What the player has not unlocked yet. The server has not sent more than that there is something. */
     private int hidden(int part, int y) {
         int need = Steps.kills(mob.steps(), part);
-        return entry(new Entry("hidden/" + part, ItemStack.EMPTY, false, "???", "", ScreenTexts.text(need == 1 ? "after_kill" : "after_kills", need), kills + "/" + need, "", false, false, canvas.size(36), false, true, List.of(), null), y);
+        return entry(new Entry("hidden/" + part, ItemStack.EMPTY, false, "???", "", ScreenTexts.afterKills(need, ClientCodex.scans()), kills + "/" + need, "", false, false, canvas.size(36), false, true, List.of(), null), y);
     }
 
     /** Everything that can also be found elsewhere, line by line. @param isFirst there is nothing above it */

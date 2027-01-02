@@ -17,9 +17,7 @@ public record BossSteps(Map<Step, Integer> tiers) {
     public enum Step implements StringRepresentable {
         /** Name, picture, mod and place. */
         APPEARS(1),
-        STRENGTH(1), MORE_PLAYERS(2), FIGHT(2), DROPS(3), CHANCES(4),
-        /** Shows nothing itself: the lowest tier of a danger scanner that measures below ground and in the Nether. Only said to players. */
-        BELOW_GROUND(3);
+        STRENGTH(1), MORE_PLAYERS(2), FIGHT(2), DROPS(3), CHANCES(4);
 
         public static final Codec<Step> CODEC = StringRepresentable.fromEnum(Step::values);
         private final int usual;

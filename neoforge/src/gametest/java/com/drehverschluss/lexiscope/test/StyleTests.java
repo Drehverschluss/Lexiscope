@@ -1,6 +1,7 @@
 package com.drehverschluss.lexiscope.test;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.client.Partner;
 import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleArea;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
@@ -48,6 +50,20 @@ final class StyleTests {
         TestList.add("style_files_are_complete_and_have_the_same_layout", helper -> layout());
         TestList.add("style_texts_are_easy_to_read", helper -> contrast());
         TestList.add("style_resource_packs", helper -> packs());
+    }
+
+    private static Partner.Window partner(Supplier<ResourceLocation> style) {
+        return new Partner.Window() {
+            @Override
+            public ResourceLocation style() {
+                return style.get();
+            }
+
+            @Override
+            public boolean autoScale() {
+                return false;
+            }
+        };
     }
 
     private static Style style(String name) {
@@ -271,15 +287,16 @@ final class StyleTests {
             // Another mod leads, whatever the player has chosen.
             that(Styles.canChoose(), "players choose");
             try {
-                Styles.follow(() -> id("lexiscope:vanilla"));
+                Partner.set(partner(() -> id("lexiscope:vanilla")));
                 equal(Styles.active().id(), id("lexiscope:vanilla"), "another mod says which style");
                 that(!Styles.canChoose(), "then nobody can choose here");
-                Styles.follow(() -> id("other:unknown"));
+                Partner.set(partner(() -> id("other:unknown")));
                 equal(Styles.active().id(), Styles.ORIGINAL, "a style Lexiscope doesn't have");
-                Styles.follow(() -> { throw new NoSuchMethodError("thrown on purpose by the test"); });
-                that(Styles.canChoose(), "a mod in another version only loses its own say");
+                equal(Partner.autoScale(), false, "its setting for the GUI scale");
+                Partner.set(partner(() -> { throw new NoSuchMethodError("thrown on purpose by the test"); }));
+                that(Partner.style() == null && Partner.autoScale() == null && Styles.canChoose(), "a mod in another version only loses its own say");
             } finally {
-                Styles.follow(() -> null);
+                Partner.set(null);
             }
             that(Styles.canChoose(), "without it players choose again");
         } catch (IOException e) {

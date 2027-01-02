@@ -1,7 +1,6 @@
 package com.drehverschluss.lexiscope.server;
 
 import com.drehverschluss.lexiscope.Constants;
-import com.drehverschluss.lexiscope.codex.BossSteps;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.codex.Sight;
@@ -30,7 +29,6 @@ import java.util.WeakHashMap;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -64,6 +62,9 @@ final class Unlocking {
     private final Map<ResourceLocation, Set<ResourceLocation>> homes = new HashMap<>();
     private final Map<Mob, List<CodexMob>> groups = new WeakHashMap<>();
     private boolean byKills, byScanner;
+    /** Does a danger scanner count like a kill, and the lowest tier of one that works below ground, 0 if none does. */
+    private boolean byScan;
+    private int underground;
     /** Is it in the log already that nothing can be scanned. */
     private boolean isReported;
 
@@ -100,15 +101,24 @@ final class Unlocking {
         return byKills;
     }
 
+    /** Normal mobs: a danger scanner counts like the first kill. */
+    boolean byScan() {
+        return byScan;
+    }
+
     /** @return true if something is different now */
     boolean readSettings() {
-        boolean kills = Services.PLATFORM.mobsByKills(), wanted = Services.PLATFORM.bossesByScanner(), scanner = wanted && Scanners.areActive();
+        boolean active = Scanners.areActive(), kills = Services.PLATFORM.mobsByKills(), wanted = Services.PLATFORM.bossesByScanner(), scanner = wanted && active, scan = kills && active;
         if (wanted && !scanner && !isReported) Constants.LOG.warn("Lexiscope: bosses should be unlocked by scanners, but {}. So everything about them is open",
                 Scanners.isThere() ? "the scanners of Journeyscope are turned off" : "there is no Journeyscope 0.3.0 or newer");
         isReported = wanted && !scanner;
-        if (kills == byKills && scanner == byScanner) return false;
+        int below = Scanners.undergroundDangerTier();
+        if (kills == byKills && scanner == byScanner && scan == byScan && below == underground) return false;
         byKills = kills;
         byScanner = scanner;
+        byScan = scan;
+        underground = below;
+        clues.replaceAll((id, before) -> codex.get().get(id).map(this::clue).orElse(before));
         lookAgain();
         return true;
     }
@@ -141,7 +151,7 @@ final class Unlocking {
     private Clue clue(CodexMob boss) {
         List<Place> all = places.get().of(boss.id()).map(PlaceIndex.Known::places).orElse(List.of());
         boolean isBelow = !all.isEmpty() && all.stream().allMatch(this::isBelowGround);
-        return new Clue(isBelow ? Math.max(1, StepFiles.ofBosses().of(BossSteps.Step.BELOW_GROUND)) : 1, all.stream().anyMatch(place -> place.type() == Place.Kind.STRUCTURE));
+        return new Clue(isBelow ? underground : 1, all.stream().anyMatch(place -> place.type() == Place.Kind.STRUCTURE));
     }
 
     private boolean isBelowGround(Place place) {
@@ -204,12 +214,11 @@ final class Unlocking {
         return seesAll(player) || all && mayReadTables(player) ? Sight.ALL : earned(player.getUUID(), mob);
     }
 
-    /** Empty if there is no map, or nothing of it to show: some structures are never on it, although they were scanned. */
+    /** Empty if there is no map, or if the structures of this mob are never on it. */
     Optional<List<ScannerMod.Find>> finds(ServerPlayer player, CodexMob mob) {
-        Set<ResourceLocation> structures = structures(mob.id());
-        if (structures.isEmpty() || !Scanners.isThere()) return Optional.empty();
-        List<ScannerMod.Find> all = structures.stream().flatMap(structure -> Scanners.finds(player, structure).stream()).toList();
-        return all.isEmpty() && structures.stream().anyMatch(viewer(player).structures::containsKey) ? Optional.empty() : Optional.of(all);
+        if (!Scanners.isThere()) return Optional.empty();
+        List<ResourceLocation> structures = structures(mob.id()).stream().filter(structure -> !Scanners.isHidden(structure)).toList();
+        return structures.isEmpty() ? Optional.empty() : Optional.of(structures.stream().flatMap(structure -> Scanners.finds(player, structure).stream()).toList());
     }
 
     // ------------------------------------------------------------ the list
@@ -228,7 +237,7 @@ final class Unlocking {
         // In an order that only depends on what is sent anyway.
         hidden.sort(Comparator.comparingInt(Line::tier).thenComparing(line -> line.clue().orElseThrow().inStructure()).thenComparing(line -> line.clue().orElseThrow().least()));
         for (int i = 0; i < hidden.size(); i++) lines.add(Line.hidden(i, hidden.get(i).tier(), hidden.get(i).clue().orElseThrow()));
-        return new CodexList(List.copyOf(lines), now.all || !byScanner ? Optional.empty() : Optional.of(StepFiles.ofBosses()));
+        return new CodexList(List.copyOf(lines), now.all || !byScanner ? Optional.empty() : Optional.of(StepFiles.ofBosses()), full.scans());
     }
 
     /** Is there anything in the list of this player that was not in the last one. */
@@ -299,15 +308,12 @@ final class Unlocking {
     }
 
     private void lookAround(ServerPlayer player) {
-        if (!byKills && !byScanner || !Scanners.areActive()) return;
+        if (!byKills && !byScanner || Scanners.dangerTier(player) == 0) return;
         ServerLevel level = player.serverLevel();
-        BlockPos here = player.blockPosition();
-        // Nobody says whether a scanner is used at all. One that works reaches either the sky above the player or the layer the player is in.
-        if (Scanners.dangerTierAt(player, here) == 0 && Scanners.dangerTierAt(player, here.atY(level.getMaxBuildHeight() - 1)) == 0) return;
         int reach = (server.getPlayerList().getViewDistance() + 1) * 16;
         Set<CodexMob> special = byKills ? codex.get().groups().stream().filter(group -> progress.known(player.getUUID(), group.id()) == 0).collect(Collectors.toSet()) : Set.of();
         int looks = 0;
-        for (Mob mob : level.getEntitiesOfClass(Mob.class, new AABB(here).inflate(reach, level.getHeight(), reach))) {
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, new AABB(player.blockPosition()).inflate(reach, level.getHeight(), reach))) {
             CodexMob entry = codex.get().get(mob.getType()).orElse(null);
             if (entry != null && entry.isBoss()) {
                 if (byScanner) boss(player, mob, entry);

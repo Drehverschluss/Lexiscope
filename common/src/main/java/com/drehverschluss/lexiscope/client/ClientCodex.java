@@ -35,6 +35,7 @@ public final class ClientCodex {
     private static State state = State.OFFLINE;
     private static List<CodexList.Line> lines = List.of();
     private static Optional<BossSteps> scanner = Optional.empty();
+    private static boolean scans;
     /** Shows a message, that is only possible with client classes. */
     private static Consumer<Unlocked> onUnlocked = unlocked -> {};
     /** The keys are the numbers of the entries, see {@link CodexList.Line#key}. */
@@ -60,6 +61,7 @@ public final class ClientCodex {
         server = null;
         lines = List.of();
         scanner = Optional.empty();
+        scans = false;
         KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
@@ -71,6 +73,7 @@ public final class ClientCodex {
     public static void receive(CodexList list) {
         lines = list.lines();
         scanner = list.scanner();
+        scans = list.scans();
         KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
@@ -105,6 +108,11 @@ public final class ClientCodex {
     /** Which tier of a scanner shows what about a boss. Empty if nothing about bosses is hidden from this player. */
     public static Optional<BossSteps> scanner() {
         return scanner;
+    }
+
+    /** Does a danger scanner count like the first kill of a normal mob. */
+    public static boolean scans() {
+        return scans;
     }
 
     /** How often the own player has defeated this mob. For a boss that is a victory, also if somebody else had the last hit. */

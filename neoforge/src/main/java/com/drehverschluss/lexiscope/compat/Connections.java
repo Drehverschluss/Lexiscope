@@ -3,6 +3,7 @@ package com.drehverschluss.lexiscope.compat;
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.drops.DropSources;
 import com.drehverschluss.lexiscope.client.MapViewer;
+import com.drehverschluss.lexiscope.client.Partner;
 import com.drehverschluss.lexiscope.platform.Services;
 import com.drehverschluss.lexiscope.scan.Scanners;
 import com.drehverschluss.lexiscope.server.CodexServer;
@@ -50,6 +51,19 @@ public final class Connections {
     /** What needs classes of the client, called from there. */
     public static void connectClient() {
         connect("journeyscope", "0.3.0", () -> MapViewer.set(new JourneyscopeMap()));
+    }
+
+    /** What has to wait until all mods are loaded: the button in Gearscope comes behind its own ones. */
+    public static void connectWindows() {
+        connect("gearscope", "0.7.0", () -> Partner.set(gearscope()));
+    }
+
+    private static Partner.Window gearscope() {
+        try {
+            return new GearscopeWindow();
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** @param least an older version is no mistake, only this connection is missing then */

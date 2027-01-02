@@ -119,10 +119,13 @@ final class InfoPage {
     private int hidden(int y) {
         y = head("strength", y);
         int kills = ClientCodex.kills(entry.key()), need = Steps.kills(entry.steps(), Steps.STRENGTH);
-        String count = kills + "/" + need, after = ScreenTexts.text(need == 1 ? "after_kill" : "after_kills", need);
+        String count = kills + "/" + need, after = ScreenTexts.afterKills(need, ClientCodex.scans());
         canvas.text("???", body.x(), y, canvas.text, StyleColor.PAGE_FAINT);
         canvas.textRight(count, body.right() - canvas.size(4), y, canvas.text, StyleColor.PAGE_FAINT);
-        canvas.textRight(after, body.right() - canvas.size(4) - canvas.width(count, canvas.text) - canvas.size(12), y, canvas.text, StyleColor.PAGE_FAINT);
+        int right = body.right() - canvas.size(4) - canvas.width(count, canvas.text) - canvas.size(12);
+        // At GUI scale 1 and in some languages all of it does not fit in one line.
+        if (right - canvas.width(after, canvas.text) < body.x() + canvas.width("???", canvas.text) + canvas.size(12)) return canvas.paragraph(after, body.x(), y + canvas.lineHeight(canvas.text), body.width(), canvas.text, StyleColor.PAGE_FAINT);
+        canvas.textRight(after, right, y, canvas.text, StyleColor.PAGE_FAINT);
         return y + canvas.lineHeight(canvas.text);
     }
 

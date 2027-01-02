@@ -56,15 +56,22 @@ public final class ScreenTexts {
 
     /** "Danger Scanner 2 shows this.", with the tier that really helps where the boss lives. */
     public static String scanner(Line boss, BossSteps steps, String key, BossSteps.Step... needed) {
-        return text("scanner." + key, steps.needed(List.of(needed), boss.clue().map(CodexList.Clue::least).orElse(1)));
+        int least = boss.clue().map(CodexList.Clue::least).orElse(1);
+        return least == 0 ? text("scanner.none") : text("scanner." + key, steps.needed(List.of(needed), least));
     }
 
     /** What to do with a danger scanner at all. */
     public static String scannerHint(Line boss, BossSteps steps) {
         CodexList.Clue clue = boss.clue().orElse(new CodexList.Clue(1, true));
+        if (clue.least() == 0) return text("scanner.none");
         int tier = steps.needed(List.of(BossSteps.Step.STRENGTH), clue.least());
         String hint = text((clue.inStructure() ? "scanner.scan" : "scanner.meet") + (tier > 1 ? ".tier" : ""), tier);
         return clue.least() > 1 ? hint + " " + text("scanner.below_ground") : hint;
+    }
+
+    /** How many kills show something about a normal mob, "after 20 kills". @param scans a danger scanner counts like the first one */
+    public static String afterKills(int need, boolean scans) {
+        return need == 1 ? text(scans ? "after_kill_or_scan" : "after_kill") : text("after_kills", need);
     }
 
     /** Some texts say "this boss", then there is another one for mobs. */

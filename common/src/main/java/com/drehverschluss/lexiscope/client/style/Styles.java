@@ -1,6 +1,7 @@
 package com.drehverschluss.lexiscope.client.style;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.client.Partner;
 import com.drehverschluss.lexiscope.platform.ClientServices;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -14,8 +15,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
-import javax.annotation.Nullable;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -33,8 +32,6 @@ public final class Styles {
     private static boolean isLoaded;
     /** What the log has already named as missing. */
     private static String missing = "";
-    /** Another mod that says which style to use. */
-    private static Supplier<ResourceLocation> leader = () -> null;
 
     private Styles() {}
 
@@ -87,36 +84,15 @@ public final class Styles {
 
     /** The style to draw with. */
     public static Style active() {
-        ResourceLocation led = led();
-        return find(led == null ? ClientServices.CLIENT.style() : led.toString());
+        ResourceLocation given = Partner.style();
+        return find(given == null ? ClientServices.CLIENT.style() : given.toString());
     }
 
     // ------------------------------------------------------------ choosing
 
-    /**
-     * For a mod whose screens belong together with this one. As long as it names a style, players can't choose one here. Their own choice stays in the config and
-     * is valid again without the other mod.
-     *
-     * @param other asked for every picture, so it has to be quick. Null if it has nothing to say
-     */
-    public static void follow(Supplier<ResourceLocation> other) {
-        leader = other;
-    }
-
+    /** Not while a {@link Partner} says which one it is. */
     public static boolean canChoose() {
-        return led() == null;
-    }
-
-    /** An error of the other mod only takes away its own say. */
-    @Nullable
-    private static ResourceLocation led() {
-        try {
-            return leader.get();
-        } catch (RuntimeException | LinkageError e) {
-            leader = () -> null;
-            Constants.LOG.error("Lexiscope: the style is not given by another mod any more until the next start, it throws an error", e);
-            return null;
-        }
+        return !Partner.isThere();
     }
 
     public static void choose(Style style) {
