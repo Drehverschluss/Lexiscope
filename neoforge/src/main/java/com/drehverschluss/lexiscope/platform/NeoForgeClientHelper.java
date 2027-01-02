@@ -40,6 +40,17 @@ public class NeoForgeClientHelper implements IClientHelper {
     }
 
     @Override
+    public boolean unlockMessages() {
+        return LexiscopeClientConfig.UNLOCK_MESSAGES.get();
+    }
+
+    @Override
+    public void setUnlockMessages(boolean on) {
+        LexiscopeClientConfig.UNLOCK_MESSAGES.set(on);
+        LexiscopeClientConfig.SPEC.save();
+    }
+
+    @Override
     public boolean inventoryButton() {
         return LexiscopeClientConfig.SHOW_BUTTON.get();
     }

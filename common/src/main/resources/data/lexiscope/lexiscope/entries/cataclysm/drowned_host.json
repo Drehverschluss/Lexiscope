@@ -1,0 +1,9 @@
+{
+  "entity": "cataclysm:drowned_host",
+  "base_attributes": {
+    "attack_damage": {
+      "min": 3,
+      "max": 11
+    }
+  }
+}

@@ -28,6 +28,12 @@ public interface IPlatformHelper {
     /** Changes the setting and its file. */
     void setMobsByKills(boolean on);
 
+    /** The setting of the server: players unlock bosses with scanners. Only works with a mod that has some, see {@link com.drehverschluss.lexiscope.scan.Scanners}. */
+    boolean bossesByScanner();
+
+    /** Changes the setting and its file. */
+    void setBossesByScanner(boolean on);
+
     /** All installed mods as "id=version". */
     List<String> modVersions();
 }

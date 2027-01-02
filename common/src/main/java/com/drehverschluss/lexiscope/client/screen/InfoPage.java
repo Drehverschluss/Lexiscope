@@ -1,21 +1,27 @@
 package com.drehverschluss.lexiscope.client.screen;
 
 import com.drehverschluss.lexiscope.client.ClientCodex;
+import com.drehverschluss.lexiscope.client.MapStops;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
 import com.drehverschluss.lexiscope.client.ui.Canvas;
+import com.drehverschluss.lexiscope.client.ui.Pictures;
+import com.drehverschluss.lexiscope.codex.BossSteps;
+import com.drehverschluss.lexiscope.codex.Sight.Part;
 import com.drehverschluss.lexiscope.codex.Steps;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.network.CodexList.Line;
 import com.drehverschluss.lexiscope.network.MobDetails;
+import com.drehverschluss.lexiscope.scan.ScannerMod.Find;
 import com.drehverschluss.lexiscope.strength.Strength;
 import com.drehverschluss.lexiscope.strength.StrengthSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Difficulty;
@@ -25,15 +31,25 @@ final class InfoPage {
     /** A value with its name, and what the mouse shows. */
     private record Value(String name, String value, List<Component> hover) {}
 
+    /** What the page needs from the screen around it. */
+    interface Host {
+        /** What the button for the map does now. */
+        MapStops.State map(Optional<List<Find>> finds);
+
+        void showOnMap(Find find);
+    }
+
     private final Canvas canvas;
     private final Canvas.Rect body;
     private final Locale locale;
     private final Difficulty difficulty;
+    private final Host host;
     /** Where the values of the first column begin. */
     private int valueX;
     private Line entry;
 
-    InfoPage(Canvas canvas, Canvas.Rect body, Minecraft minecraft) {
+    InfoPage(Canvas canvas, Canvas.Rect body, Minecraft minecraft, Host host) {
+        this.host = host;
         this.canvas = canvas;
         this.body = body;
         locale = ScreenTexts.locale(minecraft.getLanguageManager().getSelected());
@@ -46,13 +62,37 @@ final class InfoPage {
      */
     int draw(Line entry, Optional<MobDetails> details, int y, boolean isLate) {
         this.entry = entry;
+        Optional<BossSteps> scanner = ClientCodex.scanner();
+        if (entry.isHidden()) return hiddenBoss(scanner.orElse(BossSteps.USUAL), y);
         if (details.isPresent()) {
-            y = (details.get().open() < Steps.STRENGTH ? hidden(y) : strength(details.get(), y)) + canvas.size(12);
-            y = location(details.get().places(), y) + canvas.size(12);
+            boolean isKnown = details.get().sight().has(Part.STRENGTH);
+            y = (isKnown ? strength(details.get(), y) : entry.boss() ? unscanned(scanner.orElse(BossSteps.USUAL), y) : hidden(y)) + canvas.size(12);
+            y = location(details.get(), y) + canvas.size(12);
         } else if (isLate) y = canvas.paragraph(ScreenTexts.text("waiting"), body.x(), y, body.width(), canvas.text, StyleColor.PAGE_NOTE) + canvas.size(12);
         Optional<String> fight = entry.special().isPresent() ? Optional.empty() : ScreenTexts.fight(entry.type());
         if (fight.isEmpty() || details.isEmpty() && !isLate) return y - canvas.size(12);
-        return canvas.paragraph(fight.get(), body.x(), head("fight", y), body.width(), canvas.text, StyleColor.PAGE_BODY);
+        boolean isOpen = details.map(known -> known.sight().has(Part.FIGHT)).orElse(scanner.isEmpty());
+        return canvas.paragraph(isOpen ? fight.get() : ScreenTexts.scanner(entry, scanner.orElse(BossSteps.USUAL), "this", BossSteps.Step.FIGHT), body.x(), head("fight", y), body.width(), canvas.text, StyleColor.PAGE_BODY);
+    }
+
+    // ------------------------------------------------------------ what was not scanned
+
+    /** The server has not sent more than the tier, and what helps to find it. */
+    private int hiddenBoss(BossSteps scanner, int y) {
+        String unknown = ScreenTexts.text("hidden.value");
+        y = head("location", unscanned(scanner, y) + canvas.size(12));
+        canvas.text(ScreenTexts.text("hidden.name"), body.x(), y, canvas.text, StyleColor.PAGE_TEXT);
+        canvas.text(unknown, body.x(), y += canvas.lineHeight(canvas.text) + canvas.size(6), canvas.text, StyleColor.PAGE_NOTE);
+        y += canvas.lineHeight(canvas.text);
+        if (entry.clue().map(clue -> clue.inStructure()).orElse(false)) y = mapOff(ScreenTexts.text("hidden.structure"), y) - canvas.size(3);
+        return canvas.paragraph(ScreenTexts.scanner(entry, scanner, "this", BossSteps.Step.FIGHT), body.x(), head("fight", y + canvas.size(12)), body.width(), canvas.text, StyleColor.PAGE_BODY);
+    }
+
+    private int unscanned(BossSteps scanner, int y) {
+        y = head("strength", y);
+        List<Value> values = new ArrayList<>();
+        for (String name : List.of("level", "health", "armor", "attack")) values.add(new Value(ScreenTexts.text(name), ScreenTexts.text("hidden.value"), List.of()));
+        return note(ScreenTexts.scannerHint(entry, scanner), List.of(), grid(values, 0, y));
     }
 
     private int head(String key, int y) {
@@ -110,6 +150,7 @@ final class InfoPage {
         y = canvas.paragraph(kinds, body.x() + valueX, y, body.width() - valueX, canvas.text, StyleColor.PAGE_TEXT) + canvas.size(3);
         if (details.here().isPresent()) y = note(ScreenTexts.here(details.here().get(), locale), List.of(Component.translatable("lexiscope.screen.here.hover")), y + canvas.size(4));
         if (strength.perPlayer().isPresent()) y = note(ScreenTexts.perPlayer(strength.perPlayer().get(), locale), List.of(), y + canvas.size(4));
+        if (details.hidesMorePlayers()) y = note(ScreenTexts.scanner(entry, ClientCodex.scanner().orElse(BossSteps.USUAL), "more_players", BossSteps.Step.STRENGTH, BossSteps.Step.MORE_PLAYERS), List.of(), y + canvas.size(4));
         return strength.adjusted() ? note(ScreenTexts.text("adjusted"), List.of(Component.translatable(entry.boss() ? "lexiscope.screen.adjusted.hover" : "lexiscope.screen.adjusted.hover.mob")), y) : y;
     }
 
@@ -173,17 +214,66 @@ final class InfoPage {
 
     // ------------------------------------------------------------ location
 
-    private int location(MobDetails.Places places, int y) {
+    private int location(MobDetails details, int y) {
         y = head("location", y);
         if (entry.special().isPresent()) {
             String about = ScreenTexts.words(entry.special().get().about());
             return canvas.paragraph(about.isEmpty() ? ScreenTexts.text("place.unknown") : about, body.x(), y, body.width(), canvas.text, about.isEmpty() ? StyleColor.PAGE_NOTE : StyleColor.PAGE_BODY);
         }
-        for (ScreenTexts.PlaceLine line : ScreenTexts.places(places)) {
+        for (ScreenTexts.PlaceLine line : ScreenTexts.places(details.places())) {
             int end = canvas.paragraph(line.text(), body.x(), y, body.width(), canvas.text, line.main() ? StyleColor.PAGE_TEXT : StyleColor.PAGE_NOTE) + canvas.size(3);
             hover(new Canvas.Rect(body.x(), y, body.width(), end - y), line.hover().stream().<Component>map(Component::literal).toList());
             y = end;
         }
-        return y;
+        return map(details, y);
+    }
+
+    /** Nothing without a map, or if the mob is in no structure. */
+    private int map(MobDetails details, int y) {
+        MapStops.State state = host.map(details.finds());
+        switch (state.kind()) {
+            case NONE -> {
+                return y;
+            }
+            case NOT_FOUND -> {
+                return mapOff(ScreenTexts.text("map.not_found"), y);
+            }
+            case ELSEWHERE -> {
+                return scanned(mapOff(ScreenTexts.text("map.travel", ScreenTexts.dimension(state.dimension().orElseThrow())), y));
+            }
+            default -> {}
+        }
+        Canvas.Rect place = mapPlace(y), inner = new Canvas.Rect(place.x() + canvas.line, place.y() + canvas.line, place.width() - 2 * canvas.line, place.height() - 2 * canvas.line);
+        canvas.box(place, StyleColor.MAP_BORDER, StyleColor.MAP_BORDER);
+        canvas.box(inner, canvas.isOver(body) && canvas.isOver(place) ? StyleColor.MAP_HOVER_FILL : StyleColor.MAP_FILL, StyleColor.MAP_LINE);
+        int dot = Math.max(1, canvas.size(2.5)), gap = canvas.size(11), pin = Pictures.PIN.width(dot);
+        String text = canvas.fit(ScreenTexts.text("map.show"), inner.width() - pin - 3 * gap, canvas.text);
+        int x = place.x() + (place.width() - pin - gap - canvas.width(text, canvas.text)) / 2;
+        Pictures.PIN.draw(canvas, x, place.y() + (place.height() - Pictures.PIN.height(dot)) / 2, dot, StyleColor.MAP_PIN);
+        canvas.text(text, x + pin + gap, place.y() + (place.height() - canvas.text.capitals()) / 2, canvas.text, StyleColor.MAP_TEXT);
+        // Not where it is scrolled away
+        int top = Math.max(place.y(), body.y()), bottom = Math.min(place.bottom(), body.bottom());
+        if (bottom > top) canvas.spot(new Canvas.Rect(place.x(), top, place.width(), bottom - top), () -> host.showOnMap(state.next().orElseThrow()));
+        if (state.count() > 1) hover(place, List.of(Component.translatable("lexiscope.screen.map.count", state.number(), state.count()), Component.translatable("lexiscope.screen.map.count.hover").withStyle(ChatFormatting.GRAY)));
+        return scanned(place.bottom() + canvas.size(12));
+    }
+
+    private Canvas.Rect mapPlace(int y) {
+        return new Canvas.Rect(body.x(), y + canvas.size(9), body.width(), canvas.size(55));
+    }
+
+    /** It looks like the button, but nothing happens. @return the place below it */
+    private int mapOff(String text, int y) {
+        Canvas.Rect place = mapPlace(y);
+        canvas.box(place, StyleColor.MAP_OFF_FILL, StyleColor.MAP_OFF_BORDER);
+        String fitting = canvas.fit(text, place.width() - canvas.size(16), canvas.text);
+        canvas.textIn(fitting, place, StyleColor.MAP_OFF_TEXT);
+        if (!fitting.equals(text)) hover(place, List.of(Component.literal(text)));
+        return place.bottom() + canvas.size(12);
+    }
+
+    /** Only while the player still has something to scan. */
+    private int scanned(int y) {
+        return entry.clue().isEmpty() ? y : note(ScreenTexts.text("map.scanned"), List.of(), y);
     }
 }

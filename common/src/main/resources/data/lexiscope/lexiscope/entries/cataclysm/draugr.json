@@ -1,5 +1,11 @@
 {
   "entity": "cataclysm:draugr",
+  "base_attributes": {
+    "attack_damage": {
+      "min": 9,
+      "max": 12
+    }
+  },
   "extra_drops": [
     {
       "item": "cataclysm:draugr_head",

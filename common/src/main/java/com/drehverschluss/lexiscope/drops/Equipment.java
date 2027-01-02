@@ -5,18 +5,23 @@ import com.drehverschluss.lexiscope.drops.LootMath.Kind;
 import com.drehverschluss.lexiscope.mixin.MobAccessor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.IntConsumer;
 import javax.annotation.Nullable;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.PatrollingMonster;
 import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.item.ItemStack;
@@ -27,7 +32,7 @@ import net.minecraft.world.level.levelgen.PositionalRandomFactory;
  * it. {@code finalizeSpawn} would do more, but it also brings riders along. How often something is worn can't be read from that, only whether always or not.
  * A mob that puts something on in another way needs a file.
  */
-final class Equipment {
+public final class Equipment {
     /** No zombie wears armor on the first one, every second one does on the other. */
     private static final DifficultyInstance EASIEST = new DifficultyInstance(Difficulty.EASY, 0, 0, 0), HARDEST = new DifficultyInstance(Difficulty.HARD, Long.MAX_VALUE, Long.MAX_VALUE, 1);
     private static final int SCRIPTS = 12, EACH = 8, MIXED = 256;
@@ -41,6 +46,12 @@ final class Equipment {
      * @param slot null if it can be in several
      */
     record Piece(Kind kind, Drops.Worn worn, Optional<Double> chance, Optional<Why> why, @Nullable EquipmentSlot slot) {}
+
+    /** What a mob has in its hand without exception. Two different ones if it takes one of several, then those that hit the least and the most. */
+    public record Weapon(ItemStack least, ItemStack most) {}
+
+    /** Every try takes a while, and the strength of a mob is asked for again and again. */
+    private static final Map<EntityType<?>, Optional<Weapon>> WEAPONS = new HashMap<>();
 
     private record Place(EquipmentSlot slot, Kind kind) {}
 
@@ -65,6 +76,38 @@ final class Equipment {
         return List.copyOf(pieces);
     }
 
+    /** Some of the items know the world they are from. */
+    public static void forget() {
+        WEAPONS.clear();
+    }
+
+    /** Empty if some of them have nothing in their hand, like most zombies. @param mob in memory, it looks like before afterwards */
+    public static Optional<Weapon> weapon(Mob mob) {
+        return WEAPONS.computeIfAbsent(mob.getType(), type -> {
+            List<ItemStack> held = new ArrayList<>();
+            try {
+                if (!(mob instanceof MobAccessor access) || !equipsItself(mob.getClass())) return Optional.empty();
+                equip(mob, access, i -> {
+                    ItemStack item = mob.getMainHandItem();
+                    if (held.stream().noneMatch(one -> ItemStack.isSameItem(one, item))) held.add(item.copy());
+                });
+            } catch (RuntimeException | LinkageError e) {
+                return Optional.empty(); // it is in the log as soon as somebody asks for its drops
+            }
+            if (held.stream().anyMatch(ItemStack::isEmpty)) return Optional.empty();
+            Comparator<ItemStack> byDamage = Comparator.comparingDouble(Equipment::damage);
+            return held.stream().min(byDamage).map(least -> new Weapon(least, held.stream().max(byDamage).orElse(least)));
+        });
+    }
+
+    private static double damage(ItemStack item) {
+        double[] damage = new double[1];
+        item.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            if (attribute.equals(Attributes.ATTACK_DAMAGE)) damage[0] += modifier.amount();
+        });
+        return damage[0];
+    }
+
     /** The game has armor ready for every mob, also for cows. Only those with a method of their own ever ask for it. */
     private static boolean equipsItself(Class<?> mob) {
         for (Class<?> one = mob; one != null && one != Mob.class; one = one.getSuperclass()) {
@@ -74,27 +117,17 @@ final class Equipment {
     }
 
     private static List<Piece> worn(Mob mob, MobAccessor access) {
-        Map<EquipmentSlot, ItemStack> before = new EnumMap<>(EquipmentSlot.class);
-        for (EquipmentSlot slot : EquipmentSlot.values()) before.put(slot, mob.getItemBySlot(slot).copy());
         Map<Place, Seen> seen = new LinkedHashMap<>();
-        int tries = 2 * SCRIPTS * EACH + MIXED;
-        try {
-            for (int i = 0; i < tries; i++) {
-                access.lexiscope$equip(new Choices(i), i % 4 == 3 ? EASIEST : HARDEST);
-                for (EquipmentSlot slot : EquipmentSlot.values()) {
-                    ItemStack item = mob.getItemBySlot(slot);
-                    if (!item.isEmpty()) {
-                        Seen one = seen.computeIfAbsent(new Place(slot, Kind.of(item)), key -> new Seen());
-                        float chance = access.lexiscope$dropChance(slot);
-                        one.isSame &= one.times++ == 0 || one.chance == chance;
-                        one.chance = chance;
-                    }
-                    if (!ItemStack.matches(item, before.get(slot))) mob.setItemSlot(slot, before.get(slot).copy());
-                }
+        int tries = equip(mob, access, i -> {
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                ItemStack item = mob.getItemBySlot(slot);
+                if (item.isEmpty()) continue;
+                Seen one = seen.computeIfAbsent(new Place(slot, Kind.of(item)), key -> new Seen());
+                float chance = access.lexiscope$dropChance(slot);
+                one.isSame &= one.times++ == 0 || one.chance == chance;
+                one.chance = chance;
             }
-        } finally {
-            before.forEach(mob::setItemSlot);
-        }
+        });
         List<Piece> pieces = new ArrayList<>();
         seen.forEach((place, one) -> {
             if (one.isSame && one.chance <= 0) return; // it keeps that, like the sword of a vex
@@ -102,6 +135,23 @@ final class Equipment {
             pieces.add(new Piece(place.kind, isAlways ? Drops.Worn.ALWAYS : Drops.Worn.of(place.slot), isAlways ? Optional.of(Math.min(1.0, one.chance)) : Optional.empty(), Optional.empty(), place.slot));
         });
         return pieces;
+    }
+
+    /** Lets the mob put on its equipment again and again. @param look called each time @return how often */
+    private static int equip(Mob mob, MobAccessor access, IntConsumer look) {
+        Map<EquipmentSlot, ItemStack> before = new EnumMap<>(EquipmentSlot.class);
+        for (EquipmentSlot slot : EquipmentSlot.values()) before.put(slot, mob.getItemBySlot(slot).copy());
+        int tries = 2 * SCRIPTS * EACH + MIXED;
+        try {
+            for (int i = 0; i < tries; i++) {
+                access.lexiscope$equip(new Choices(i), i % 4 == 3 ? EASIEST : HARDEST);
+                look.accept(i);
+                for (EquipmentSlot slot : EquipmentSlot.values()) if (!ItemStack.matches(mob.getItemBySlot(slot), before.get(slot))) mob.setItemSlot(slot, before.get(slot).copy());
+            }
+        } finally {
+            before.forEach(mob::setItemSlot);
+        }
+        return tries;
     }
 
     /**

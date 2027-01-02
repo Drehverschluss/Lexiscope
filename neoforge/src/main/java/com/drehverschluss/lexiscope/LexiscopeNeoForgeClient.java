@@ -6,10 +6,12 @@ import com.drehverschluss.lexiscope.client.GuiScaleOverride;
 import com.drehverschluss.lexiscope.client.InventoryButton;
 import com.drehverschluss.lexiscope.client.ItemNames;
 import com.drehverschluss.lexiscope.client.Keys;
+import com.drehverschluss.lexiscope.client.UnlockMessage;
 import com.drehverschluss.lexiscope.client.screen.CodexScreen;
 import com.drehverschluss.lexiscope.client.screen.OptionsScreen;
 import com.drehverschluss.lexiscope.client.screen.StyleScreen;
 import com.drehverschluss.lexiscope.client.style.Styles;
+import com.drehverschluss.lexiscope.compat.Connections;
 import com.drehverschluss.lexiscope.network.MobRequest;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -54,6 +56,8 @@ public class LexiscopeNeoForgeClient {
             Keys.tick(minecraft);
         });
         inventoryButton();
+        ClientCodex.onUnlocked(UnlockMessage::show);
+        Connections.connectClient();
         modEventBus.addListener(RegisterClientReloadListenersEvent.class, event -> event.registerReloadListener((ResourceManagerReloadListener) resources -> {
             Styles.load(resources);
             DimensionIcons.load(resources);

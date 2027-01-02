@@ -13,12 +13,14 @@ import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.DropItems;
 import com.drehverschluss.lexiscope.network.DropsRequest;
 import com.drehverschluss.lexiscope.network.KillCounts;
+import com.drehverschluss.lexiscope.network.ListRequest;
 import com.drehverschluss.lexiscope.network.LootView;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.network.MobDrops;
 import com.drehverschluss.lexiscope.network.MobRequest;
 import com.drehverschluss.lexiscope.network.TableRequest;
 import com.drehverschluss.lexiscope.network.TableView;
+import com.drehverschluss.lexiscope.network.Unlocked;
 import com.drehverschluss.lexiscope.progress.Tracker;
 import com.drehverschluss.lexiscope.server.CodexServer;
 import com.drehverschluss.lexiscope.server.LexiscopeCommand;
@@ -127,6 +129,10 @@ public class LexiscopeNeoForge {
             if (context.player() instanceof ServerPlayer player) safely("request", () -> CodexServer.of(player.server).asked(player, request));
         });
         registrar.playToServer(TableRequest.TYPE, TableRequest.STREAM_CODEC, (request, context) -> {
+            if (context.player() instanceof ServerPlayer player) safely("request", () -> CodexServer.of(player.server).asked(player, request));
+        });
+        registrar.playToClient(Unlocked.TYPE, Unlocked.STREAM_CODEC, (unlocked, context) -> ClientCodex.receive(unlocked));
+        registrar.playToServer(ListRequest.TYPE, ListRequest.STREAM_CODEC, (request, context) -> {
             if (context.player() instanceof ServerPlayer player) safely("request", () -> CodexServer.of(player.server).asked(player, request));
         });
         registrar.playToServer(MobRequest.TYPE, MobRequest.STREAM_CODEC, (request, context) -> {

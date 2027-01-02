@@ -353,9 +353,8 @@ final class MobTests {
                 equal(server.answer(bot.player, forged), List.of(), "forged: " + forged);
             equal(Answers.of(server, bot, zombie, true).toString(), "?????", "asking for everything is only for operators");
 
-            Mob scanned = mob(helper.getLevel(), EntityType.ZOMBIE, place, mob -> mob.getPersistentData().putBoolean("lexi.boss", true));
-            server.unlock(bot.player, scanned);
-            scanned.discard();
+            server.tracker().scanned(bot.id(), ZOMBIE);
+            server.tracker().scanned(bot.id(), MARKED);
             equal(Answers.of(server, bot, zombie, false).toString(), "strength ?????", "a scanner is worth one kill");
             equal(server.progress(bot.id(), ZOMBIE).kills(), 0, "but it is none");
             that(server.tracker().takeNews(bot.id()).containsAll(List.of(ZOMBIE, MARKED)), "the player hears of it");

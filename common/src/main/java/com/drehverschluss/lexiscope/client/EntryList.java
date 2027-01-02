@@ -31,8 +31,8 @@ public final class EntryList {
         public List<Line> of(List<Line> lines, Function<Line, String> names) {
             Comparator<Line> byName = Comparator.comparing((Line line) -> plain(names.apply(line)), String.CASE_INSENSITIVE_ORDER).thenComparing(Line::id);
             return switch (this) {
-                // By tier, then by level, then by name
-                case BOSSES -> lines.stream().filter(Line::boss).sorted(Comparator.comparingInt((Line boss) -> tierOrder(boss.tier())).thenComparingInt(Line::level).thenComparing(byName)).toList();
+                // By tier, then by level, then by name. Whoever is hidden has no place of its own, only its tier is known.
+                case BOSSES -> lines.stream().filter(Line::boss).sorted(Comparator.comparingInt((Line boss) -> tierOrder(boss.tier())).thenComparing(Line::isHidden).thenComparingInt(Line::level).thenComparingInt(Line::number).thenComparing(byName)).toList();
                 case MOBS -> lines.stream().filter(line -> !line.boss()).sorted(Comparator.comparing((Line mob) -> mob.special().isEmpty()).thenComparing(byName)).toList();
             };
         }
@@ -115,6 +115,7 @@ public final class EntryList {
         List<String> words = Stream.of(search.toLowerCase(Locale.ROOT).split("\\s+")).filter(word -> !word.isEmpty()).toList();
         return sorted.stream().filter(entry -> choice.fits(entry) && (!onlyOpen || !isDone.test(entry))).filter(entry -> {
             if (words.isEmpty()) return true;
+            if (entry.isHidden()) return false;
             String text = (names.apply(entry) + "\n" + entry.modName()).toLowerCase(Locale.ROOT);
             return words.stream().allMatch(text::contains);
         }).toList();

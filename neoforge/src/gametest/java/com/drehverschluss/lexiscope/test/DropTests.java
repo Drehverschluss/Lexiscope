@@ -4,7 +4,7 @@ import com.drehverschluss.lexiscope.client.DropGroups;
 import com.drehverschluss.lexiscope.client.ItemNames;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
-import com.drehverschluss.lexiscope.codex.Steps;
+import com.drehverschluss.lexiscope.codex.Sight;
 import com.drehverschluss.lexiscope.codex.Variants;
 import com.drehverschluss.lexiscope.data.DropFiles;
 import com.drehverschluss.lexiscope.data.Range;
@@ -243,7 +243,7 @@ final class DropTests {
 
     /** The names of the items that share a line, lines with a single item are left out. */
     private static List<List<String>> groups(Drops drops) {
-        List<MobDrops.Line> lines = MobDrops.of(0, false, drops, Steps.EVERYTHING, Optional.empty(), Optional.empty()).getFirst().lines();
+        List<MobDrops.Line> lines = MobDrops.of(0, false, drops, Sight.ALL, Optional.empty(), Optional.empty()).getFirst().lines();
         return DropGroups.of(lines, IntStream.range(0, lines.size()).boxed().toList()).stream().filter(group -> group.size() > 1)
                 .map(group -> group.stream().map(i -> BuiltInRegistries.ITEM.getKey(lines.get(i).item().getItem()).getPath().replace("music_disc_", "")).sorted().toList()).sorted(Comparator.comparing(Object::toString)).toList();
     }
@@ -295,7 +295,7 @@ final class DropTests {
         List<Finding> all = findings(helper);
         List<String> found = all.stream().filter(one -> !one.accepted()).map(one -> one.mob().map(ResourceLocation::getPath).orElse("-") + " " + one.kind().code() + " " + one.what().replace("lexiscope_tests:", "") + (one.hint().isEmpty() || one.kind() == Finding.Kind.BROKEN_FILE ? "" : " > " + one.hint().replace("lexiscope_tests:", ""))).sorted().toList();
         List<String> should = List.of(
-                "- broken_file lexiscope/drop_rows/broken.json", "- broken_file lexiscope/drop_rules/mobs.json", "- broken_file lexiscope/groups/broken.json", "- missing_table rows/never",
+                "- broken_file lexiscope/drop_rows/broken.json", "- broken_file lexiscope/drop_rules/mobs.json", "- broken_file lexiscope/groups/broken.json", "- broken_file lexiscope/steps/broken_bosses.json", "- missing_table rows/never", "scanned no_own_table entities/scanned", "buried no_own_table entities/buried", "endling no_own_table entities/endling",
                 "filed missing_table rows/gone", "filed no_own_table entities/filed",
                 "five_d no_own_table entities/five_d", "five_d too_many_rows 8 > 7", "five_e no_own_table entities/five_e",
                 "only_mini broken_table broken/item > minecraft:dimond", "only_mini empty_table broken/empty", "only_mini empty_tag #nothing", "only_mini missing_item minecraft:no_such_thing", "only_mini missing_tag #gone",
@@ -383,12 +383,12 @@ final class DropTests {
 
     private static void wire(GameTestHelper helper) {
         Drops drops = drops(helper, "filed");
-        MobDrops packet = MobDrops.of(7, false, drops, Steps.EVERYTHING, Optional.empty(), Optional.empty()).getFirst();
+        MobDrops packet = MobDrops.of(7, false, drops, Sight.ALL, Optional.empty(), Optional.empty()).getFirst();
         MobDrops back = sent(helper, MobDrops.STREAM_CODEC, packet);
         equal(back.rows().get(0).name() + back.rows().get(1).kinds(), "Books4", "rows");
         near(back.rows().get(1).chance(), (double) (float) 0.05, "chance");
         that(back.rows().get(2).chance().isEmpty(), "no chance");
-        MobDrops star = sent(helper, MobDrops.STREAM_CODEC, MobDrops.of(7, false, drops(helper, "minecraft:wither"), Steps.EVERYTHING, Optional.empty(), Optional.empty()).getFirst());
+        MobDrops star = sent(helper, MobDrops.STREAM_CODEC, MobDrops.of(7, false, drops(helper, "minecraft:wither"), Sight.ALL, Optional.empty(), Optional.empty()).getFirst());
         that(star.lines().getFirst().item().is(Items.NETHER_STAR) && star.lines().getFirst().only() && star.lines().getFirst().makes() == 1, "line");
         equal(sent(helper, DropItems.STREAM_CODEC, DropItems.of(7, 1, drops.rows().get(1)).getFirst()).filters(), List.of("Blue", "Trims"), "filters");
         LootView view = LootView.of(7, drops, table -> 2);

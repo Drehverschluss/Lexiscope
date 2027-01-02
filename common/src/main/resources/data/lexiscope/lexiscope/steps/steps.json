@@ -2,5 +2,14 @@
   "hostile": [1, 20, 50, 100],
   "animals": [1, 5],
   "water": [1, 5],
-  "special": [1, 2, 5, 10]
+  "special": [1, 2, 5, 10],
+  "bosses": {
+    "appears": 1,
+    "strength": 1,
+    "more_players": 2,
+    "fight": 2,
+    "drops": 3,
+    "chances": 4,
+    "below_ground": 3
+  }
 }

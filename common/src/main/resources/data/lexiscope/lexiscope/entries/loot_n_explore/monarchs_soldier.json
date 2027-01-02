@@ -1,0 +1,6 @@
+{
+  "entity": "loot_n_explore:monarchs_soldier",
+  "base_attributes": {
+    "attack_damage": 10
+  }
+}

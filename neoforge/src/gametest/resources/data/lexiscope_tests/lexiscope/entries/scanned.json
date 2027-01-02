@@ -1,0 +1,12 @@
+{
+  "entity": "lexiscope_tests:scanned",
+  "locations": [
+    { "type": "structure", "id": "minecraft:pillager_outpost", "dimension": "minecraft:overworld" },
+    { "type": "structure", "id": "minecraft:village_plains", "dimension": "minecraft:overworld" }
+  ],
+  "extra_drops": [
+    { "item": "minecraft:stick", "chance": 1, "count": { "min": 2, "max": 7 } },
+    { "item": "minecraft:diamond", "chance": 0.037 },
+    { "item": "minecraft:apple", "chance": 0.5, "count": 3 }
+  ]
+}

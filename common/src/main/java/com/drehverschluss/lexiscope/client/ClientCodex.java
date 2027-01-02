@@ -1,9 +1,11 @@
 package com.drehverschluss.lexiscope.client;
 
+import com.drehverschluss.lexiscope.codex.BossSteps;
 import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.KillCounts;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.network.MobRequest;
+import com.drehverschluss.lexiscope.network.Unlocked;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -32,6 +34,9 @@ public final class ClientCodex {
 
     private static State state = State.OFFLINE;
     private static List<CodexList.Line> lines = List.of();
+    private static Optional<BossSteps> scanner = Optional.empty();
+    /** Shows a message, that is only possible with client classes. */
+    private static Consumer<Unlocked> onUnlocked = unlocked -> {};
     /** The keys are the numbers of the entries, see {@link CodexList.Line#key}. */
     private static final Map<Integer, MobDetails> DETAILS = new HashMap<>();
     private static final Map<Integer, Integer> KILLS = new HashMap<>();
@@ -54,6 +59,7 @@ public final class ClientCodex {
         state = State.OFFLINE;
         server = null;
         lines = List.of();
+        scanner = Optional.empty();
         KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
@@ -64,6 +70,7 @@ public final class ClientCodex {
     /** A new list also means that files have changed, so the old details are gone. The kills follow right behind it. */
     public static void receive(CodexList list) {
         lines = list.lines();
+        scanner = list.scanner();
         KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
@@ -85,6 +92,19 @@ public final class ClientCodex {
             if (DETAILS.containsKey(mob)) OLD.add(mob);
             ClientDrops.old(mob);
         });
+    }
+
+    public static void onUnlocked(Consumer<Unlocked> show) {
+        onUnlocked = show;
+    }
+
+    public static void receive(Unlocked unlocked) {
+        onUnlocked.accept(unlocked);
+    }
+
+    /** Which tier of a scanner shows what about a boss. Empty if nothing about bosses is hidden from this player. */
+    public static Optional<BossSteps> scanner() {
+        return scanner;
     }
 
     /** How often the own player has defeated this mob. For a boss that is a victory, also if somebody else had the last hit. */
@@ -125,7 +145,7 @@ public final class ClientCodex {
     }
 
     /** Nothing happens on a server without Lexiscope. */
-    static void send(CustomPacketPayload packet) {
+    public static void send(CustomPacketPayload packet) {
         if (server != null) server.accept(packet);
     }
 }

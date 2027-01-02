@@ -10,7 +10,7 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue">
 </p>
 
-> **Work in progress.** Everything for the mobs of Minecraft itself is done: lists, a model, strength, location, drops and your own progress. Mobs of other mods show up as well, with the right strength if Dynamic Difficulty, Dungeon Difficulty or Apotheosis make them stronger. Special loot of other mods is not connected yet. Everything marked as *planned* below describes where I am taking it, not what it does today.
+> **Work in progress.** Everything for the mobs of Minecraft itself is done: lists, a model, strength, location, drops and your own progress. Mobs of other mods show up as well, with the right strength and the loot of the mods named below. With Journeyscope there is a button to the map, and players can unlock bosses with its scanners. Everything marked as *planned* below describes where I am taking it, not what it does today.
 
 Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game codex for every boss and mob. One screen shows how strong they are, where to find them, what they drop and how far you have come, and modded mobs show up on their own.
 
@@ -57,6 +57,7 @@ Press **N** or the button in the inventory to open the codex. Above the list you
 - **Drops of a mob:** everything it drops itself, with its chance and how many items you can make of it, and below it the lines of your pack. Items with the same name that only come one at a time share a line, like the twelve music discs of a creeper: "1 of 12", and a click shows them. Small chances read like "1 in 12,500". If something depends on the place, a line says where you are.
 - **Drops of a boss:** first what you only get from this boss, with its chance and how many items you can make of it. Blocks that turn into ingots and back count as well. A click shows these items. A pack can add lines like "Upgrade crystal" with a chance for the whole group, then a click shows all items that can come, with filters. Everyday drops come last. Every item has its real hover text from the game.
 - **Equipment:** marked as such. Everything a zombie may wear is one line, "Armor, 20 items", and a click shows all of it. Heads that only drop if a charged creeper kills the mob are there as well.
+- **Map:** with Journeyscope, a pin in the list marks every boss whose structure you have found, and "Show on map" on the page of a boss or mob opens the map right there. With several structures the nearest one you have not marked as done comes first, and every click shows the next one. Esc on the map leads back to the same page. If you have only found it in another dimension, the button says where to travel.
 - **Loot tables:** operators and players in creative mode get a small button with a chest. It shows which loot table everything comes from, with ids, weights, chances and mistakes. A click on an id copies it. The server never sends this to anybody else.
 - **Your progress:** kills, deaths and how much health the boss had left in your best attempt.
 - **Four styles:** Original (wood, leather and parchment), Hudscope (dark stone and copper), Vanilla (gray like the containers of Minecraft) and Ashen (inspired by the resource pack Ashen 16x). They only change the picture and the colors, everything stays at its place. The small button with the palette next to the model opens the choice, a right click on it takes the next one. Resource packs can add more.
@@ -72,7 +73,9 @@ Commands for operators (permission level 2):
 | `/lexiscope check` | Looks for mistakes in the drops of all bosses at once: missing, broken or empty loot tables, items and tags, bosses without a table, broken files, loot modifiers for tables that don't exist, and mobs with so much health that they may be bosses. The chat shows how many of each, the file `lexiscope/check.txt` names them |
 | `/lexiscope progress reset <player> [mob]` | Sets the progress of a player back to zero, for one mob or for everything |
 | `/lexiscope progress set <player> <mob> <kills>` | Sets the counter of a mob or special entry, to see what players see after so many kills |
-| `/lexiscope unlocking [open\|kills]` | Shows or changes whether normal mobs are open or unlocked by kills |
+| `/lexiscope unlocking` | Shows whether bosses and mobs are open or have to be unlocked |
+| `/lexiscope unlocking mobs <open\|kills>` | Changes it for normal mobs |
+| `/lexiscope unlocking bosses <open\|scanner>` | Changes it for bosses |
 
 ### Unlocking mobs by kills
 
@@ -84,13 +87,36 @@ By default everything is there right away. If you prefer to discover it, switch 
 | Special entries | 1 | 2 | 5 | 10 |
 | Animals, water | 1 | 5 | 5 | 5 |
 
-What is hidden shows as "???" with the number of kills it needs, and the server doesn't even send it. Real drops never change. In creative mode, and for operators with the view of loot tables, everything is open. Bosses are not affected.
+What is hidden shows as "???" with the number of kills it needs, and the server doesn't even send it. Real drops never change. In creative mode, and for operators with the view of loot tables, everything is open.
 
-<!-- Later: structures as a third section, map button, quests. Will be described once they are settled. -->
+With the scanners of Journeyscope turned on, a mob in range of a danger scanner counts like the first kill: you see its strength, its counter stays the same.
+
+### Unlocking bosses with scanners
+
+This needs Journeyscope 0.3.0 or newer with its scanners turned on, and `unlocking.bosses` set to `SCANNER` in the server config. Every player then starts with a list of "????????" that only says the tier of each boss, and finds out more with the scanners:
+
+| What you use | What it shows |
+|---|---|
+| Structure scanner, any tier, on a structure of the boss | Name, picture, mod, structure and the button to the map |
+| Danger Scanner 1 | Level, health, armor, attack |
+| Danger Scanner 2 | How to fight it, and what more players change |
+| Danger Scanner 3 | Everything it drops, with "???" instead of chances and amounts |
+| Danger Scanner 4 (Grand Scanner) | The exact chances and amounts |
+
+- If a boss has several structures, the best scanner you have used on any of them counts. What you have unlocked stays.
+- A victory shows everything, also one from before you turned this on.
+- A boss without a structure, or one that was summoned somewhere else, shows up if it is in range of your danger scanner when you meet it. Just meeting it is not enough.
+- Below ground and in the Nether only Danger Scanner 3 and better work. Where that matters, the page says so.
+- The search doesn't find bosses you don't know, and the server doesn't even send their names. Real drops never change. In creative mode, and for operators with the view of loot tables, everything is open.
+- `/journeyscope reset` takes back what came from scanners, victories stay.
+
+A short line above the hotbar tells you when you have unlocked something. Every player can turn it off.
+
+<!-- Later: structures as a third section, quests. Will be described once they are settled. -->
 
 ## Configuration
 
-In the game: **Mods, Lexiscope, Config**. The first page has the styles with a small picture of each. "More settings" leads to the button in the inventory: move it (with a small preview), switch it off, or reset it. Everything is valid right away.
+In the game: **Mods, Lexiscope, Config**. The first page has the styles with a small picture of each. "More settings" leads to the button in the inventory: move it (with a small preview), switch it off, or reset it. The message for new entries can be turned off there as well. Everything is valid right away.
 
 The same values are in `config/lexiscope-client.toml`, so modpacks can ship them:
 
@@ -99,17 +125,19 @@ The same values are in `config/lexiscope-client.toml`, so modpacks can ship them
 | `screen.autoScale` | `true` | Lower the GUI scale while Lexiscope is open if it doesn't fit into the window |
 | `screen.style` | `lexiscope:original` | The style: `lexiscope:original`, `lexiscope:hudscope`, `lexiscope:vanilla`, `lexiscope:ashen` or one of a resource pack. If it is missing, the original one is used and the value stays |
 | `screen.showStyleButton` | `true` | Show the small button for the styles on the screen |
+| `screen.unlockMessages` | `true` | Show a short line when a kill or a scanner has unlocked something |
 | `inventoryButton.show` | `true` | Show the button in the normal inventory |
 | `inventoryButton.x`, `y` | `126`, `61` | Its place, from the upper left corner of the inventory window. Negative numbers put it beside the window, it never leaves the screen |
 | `inventoryButton.creativeX`, `creativeY` | `140`, `19` | The same for the inventory tab in creative mode |
 
 The key is in the controls of the game.
 
-The server has one option, in `config/lexiscope-server.toml`. Changes are valid within a second, also while the server runs:
+The server has two options, in `config/lexiscope-server.toml`. Changes are valid within a second, also while the server runs:
 
 | Option | Default | Meaning |
 |---|---|---|
 | `unlocking.mobs` | `OPEN` | `OPEN` shows everything about normal mobs right away, `KILLS` lets players unlock it |
+| `unlocking.bosses` | `OPEN` | `OPEN` shows everything about bosses right away, `SCANNER` lets players unlock them with the scanners of Journeyscope. Without Journeyscope or with its scanners turned off it is the same as `OPEN`, and the log says so |
 
 ## Data-driven customization
 
@@ -302,6 +330,16 @@ The same file can tell Lexiscope that a script gives bosses more health for ever
 
 **Steps for unlocking by kills:** `data/<namespace>/lexiscope/steps/<name>.json`, for example `{ "hostile": [1, 20, 50, 100], "animals": [1, 5] }`. The groups are `hostile`, `animals`, `water` and `special`. The numbers stand for strength, own drops, common lines and rare lines. With fewer than four, the last one counts for the rest.
 
+**Steps for unlocking by scanners** are in the same files, under `bosses`. These are the usual ones, and a file only needs the numbers it changes:
+
+```json
+{
+  "bosses": { "appears": 1, "strength": 1, "more_players": 2, "fight": 2, "drops": 3, "chances": 4, "below_ground": 3 }
+}
+```
+
+`appears` is the tier of the structure scanner (1 to 4), everything else the one of the danger scanner. With 0 it is there as soon as the boss is. `below_ground` changes nothing itself: it is the lowest danger scanner that works below ground and in the Nether, for the hint on the page. Change it if you have changed the scanners in the config of Journeyscope. Which structures and biomes are below ground is in the tags `lexiscope:below_ground` (`data/lexiscope/tags/worldgen/structure/` and `biome/`).
+
 ## Mod compatibility
 
 All of them are optional. If one is missing or its version doesn't fit, only this part is missing, the log says so in one line, and the game starts as usual.
@@ -317,6 +355,7 @@ All of them are optional. If one is missing or its version doesn't fit, only thi
 | Brutal Bosses, Renegades | 8.7, 0.1.0 | Entries of their own with everything they can wear |
 | Bosses of Mass Destruction | 1.3.3 | The death chests of Gauntlet and Obsidilith, and the Soul Star |
 | Advanced Loot Info | 3.1.0 | JEI also names the bosses that get an item from the files of a data pack |
+| Journeyscope | 0.3.0 | The button to the map, and unlocking bosses and mobs with its scanners |
 | JEI | 19.76 | A click on an item opens its recipes, and the keys of JEI work on it. Esc leads back to the same place |
 
 Elites, Invaders, Brutal Bosses and Renegades have special entries that only show if the mod is there. Loot modifiers of NeoForge are read as well (`neoforge:add_table`). If a mod has a kind of its own, Lexiscope shows the item or table it names without a number, and never guesses one. Dynamic Difficulty adds its level-up items to the drops.
@@ -331,7 +370,7 @@ The project uses the MultiLoader layout: shared code in `common`, loader-specifi
 
 | Module | Content |
 |---|---|
-| `common` | Shared code and all resources (language files, icon, tags and files for vanilla mobs). Compiles against vanilla Minecraft only, no loader classes. `data/` reads the files, `codex/` finds bosses and mobs, `strength/` calculates values, `places/` knows where to find them, `progress/` counts kills and fights, `learn/` watches real fights, `network/` has the packets, `server/` and `client/` keep what each side knows, `drops/` calculates drops and checks loot tables, `client/screen/` draws the screen, `client/ui/` has its parts that know nothing about bosses and mobs, `client/style/` reads the styles, `platform/` holds the service interfaces for everything that differs between loaders |
+| `common` | Shared code and all resources (language files, icon, tags and files for vanilla mobs). Compiles against vanilla Minecraft only, no loader classes. `data/` reads the files, `codex/` finds bosses and mobs, `strength/` calculates values, `places/` knows where to find them, `progress/` counts kills and fights, `learn/` watches real fights, `network/` has the packets, `server/` and `client/` keep what each side knows, `scan/` is the way to a mod with scanners and a map, `drops/` calculates drops and checks loot tables, `client/screen/` draws the screen, `client/ui/` has its parts that know nothing about bosses and mobs, `client/style/` reads the styles, `platform/` holds the service interfaces for everything that differs between loaders |
 | `neoforge` | The `@Mod` entry points (`LexiscopeNeoForge`, `LexiscopeNeoForgeClient`), the NeoForge implementations of the services and `neoforge.mods.toml`. `src/gametest` has the fixed tests, they are never part of the jar |
 | `buildSrc` | Shared Gradle setup of the modules (`multiloader-common`, `multiloader-loader`) |
 
@@ -341,7 +380,7 @@ Requires Java 21. Gradle 9.2.1 (wrapper), ModDevGradle, NeoForge 21.1.
 
 - No local jars are needed to build or run.
 - For the dev runs, every jar in `libs/test/` (git-ignored) is added via `localRuntime`. Put the mod jars you want to test with there.
-- The mods Lexiscope connects with are only needed to compile (`compileOnly`) and come from their Maven repositories. They are never part of the jar. Each of them has one class in `neoforge/.../compat/`, and `Connections` is the only place that loads them.
+- The mods Lexiscope connects with are only needed to compile (`compileOnly`) and come from their Maven repositories. They are never part of the jar. Journeyscope comes from its project next to this one, and without that `neoforge/src/journeyscope` has the outside of its classes. Each of them has one class in `neoforge/.../compat/`, and `Connections` is the only place that loads them.
 
 ```
 ./gradlew build                  # jar in neoforge/build/libs (lexiscope-neoforge-<version>+1.21.1.jar)

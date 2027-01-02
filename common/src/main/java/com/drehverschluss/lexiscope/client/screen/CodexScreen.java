@@ -5,10 +5,13 @@ import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.client.ClientDrops;
 import com.drehverschluss.lexiscope.client.DimensionIcons;
 import com.drehverschluss.lexiscope.client.EntryList;
+import com.drehverschluss.lexiscope.client.EntryNames;
 import com.drehverschluss.lexiscope.client.EntryList.Section;
 import com.drehverschluss.lexiscope.client.GuiScaleOverride;
 import com.drehverschluss.lexiscope.client.ItemNames;
 import com.drehverschluss.lexiscope.client.Keys;
+import com.drehverschluss.lexiscope.client.MapStops;
+import com.drehverschluss.lexiscope.client.MapViewer;
 import com.drehverschluss.lexiscope.client.RecipeViewer;
 import com.drehverschluss.lexiscope.client.ScreenMemory;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
@@ -18,6 +21,7 @@ import com.drehverschluss.lexiscope.client.style.StyleColor;
 import com.drehverschluss.lexiscope.client.style.Styles;
 import com.drehverschluss.lexiscope.client.ui.ButtonColumn;
 import com.drehverschluss.lexiscope.client.ui.Canvas;
+import com.drehverschluss.lexiscope.client.ui.Pictures;
 import com.drehverschluss.lexiscope.client.ui.RowList;
 import com.drehverschluss.lexiscope.client.ui.Scroller;
 import com.drehverschluss.lexiscope.client.ui.SearchField;
@@ -28,9 +32,11 @@ import com.drehverschluss.lexiscope.codex.Steps;
 import com.drehverschluss.lexiscope.data.MobEntry.Model;
 import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.CodexList.Line;
+import com.drehverschluss.lexiscope.network.ListRequest;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.platform.ClientServices;
 import com.drehverschluss.lexiscope.progress.MobProgress;
+import com.drehverschluss.lexiscope.scan.ScannerMod.Find;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
@@ -55,11 +61,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /** The codex: the lists of bosses and mobs, the model, and the page about the selected one. It has the size and the place of Gearscope, see {@link GuiScaleOverride}. */
-public final class CodexScreen extends Screen implements DropsPage.Host {
+public final class CodexScreen extends Screen implements DropsPage.Host, InfoPage.Host {
     private static final Model PLAIN = new Model(1, List.of(0F, 0F), 0);
     private static final ResourceLocation STYLE_ICON = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/style_button.png");
     /** Milliseconds: details that are missing or not complete yet are asked for again, and until then nothing flickers. */
-    private static final long ASK_AGAIN = 1000, PATIENCE = 400, COPIED = 1200;
+    private static final long ASK_AGAIN = 1000, PATIENCE = 400, ANSWER = 1200;
 
     private enum Drag { NONE, MODEL, LIST, PAGE, PANEL }
 
@@ -108,7 +114,11 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     @Nullable
     private Panel panel;
     private SlotPainter slots;
-    private long copied;
+    /** Which structure was shown on the map already. Stays while the map is open. */
+    private final MapStops stops = new MapStops();
+    /** A short answer next to the mouse, in place of the hover text. */
+    private Component answer = Component.empty();
+    private long answered;
     private Drag drag = Drag.NONE;
     private List<Canvas.Spot> spots = List.of();
     /** The item below the mouse, and the one a click would mean. */
@@ -125,6 +135,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         MobModel.forgetSizes();
         Canvas.forgetTexts();
         ItemNames.forget();
+        EntryNames.forget();
     }
 
     private ScreenMemory memory() {
@@ -155,8 +166,12 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         Canvas canvas = canvas(null, 0, 0);
         int before = columns;
         columns = canvas.area(StyleArea.LIST).width() >= 3 * 14 * canvas.text.capitals() ? 3 : 2;
+        // The server forgets it when the player leaves, this screen does not.
+        if (isFirst && showsTables()) ClientCodex.send(new ListRequest(true));
         receive();
         filter();
+        // On the map the player may have marked something as done.
+        if (!isFirst && selected != null) ask();
         // Back from the choice of a style, or after another size of the window, the list is where it was.
         if (isFirst || columns != before) showSelected();
     }
@@ -192,7 +207,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
             shelf.done = done;
             if (shelf.onlyOpen) filter();
         }
-        if (selected == null || Util.getMillis() - asked < ASK_AGAIN) return;
+        if (selected == null || selected.isHidden() || Util.getMillis() - asked < ASK_AGAIN) return;
         if (ClientCodex.isOld(selected.key()) || ClientCodex.details(selected.key()).map(details -> details.places().searching()).orElse(true)) ask();
     }
 
@@ -219,7 +234,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
             filter(one);
         }
         // Only bosses can be new. There are so many mobs that nobody could ever look at all of them.
-        memory().seen(shelves.get(Section.BOSSES).all.stream().map(Line::id).toList());
+        memory().seen(shelves.get(Section.BOSSES).all.stream().filter(boss -> !boss.isHidden()).map(Line::id).toList());
         select(shelf.selected);
         showSelected();
     }
@@ -253,6 +268,8 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         }
         if (entry == null) return;
         if (other) selectedAt = Util.getMillis();
+        // Nobody knows more about it, and next time another one can have this place.
+        if (entry.isHidden()) return;
         memory().select(shelf.section, entry.id());
         // A mob can be another one at another place, and what a player may know can have changed.
         if (!entry.boss()) ClientDrops.old(entry.key());
@@ -260,6 +277,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     }
 
     private void ask() {
+        if (selected.isHidden()) return;
         asked = Util.getMillis();
         ClientCodex.ask(selected.key(), showsTables());
     }
@@ -293,7 +311,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         hovered = canvas.tipItem();
         picked = canvas.picked();
         if (drag != Drag.NONE) return;
-        List<Component> tip = Util.getMillis() - copied < COPIED ? List.of(Component.translatable("lexiscope.screen.tables.copied")) : canvas.tip();
+        List<Component> tip = Util.getMillis() - answered < ANSWER ? List.of(answer) : canvas.tip();
         if (!tip.isEmpty()) graphics.renderTooltip(font, tip.stream().flatMap(line -> font.split(line, 200).stream()).toList(), mouseX, mouseY);
         else if (!canvas.tipItem().isEmpty()) graphics.renderTooltip(font, canvas.tipItem(), mouseX, mouseY);
     }
@@ -314,10 +332,17 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
             if (selected != null) {
                 numbers(canvas);
                 page(canvas);
-                model.draw(canvas, selected.type(), selected.boss(), selected.model().orElse(PLAIN));
+                if (selected.isHidden()) unknown(canvas);
+                else model.draw(canvas, selected.type(), selected.boss(), selected.model().orElse(PLAIN));
             }
         }
         canvas.end();
+    }
+
+    /** In place of the model, where its middle would be. */
+    private void unknown(Canvas canvas) {
+        int dot = canvas.size(10), x = canvas.size(canvas.style.pedestalX()) - Pictures.QUESTION.width(dot) / 2, y = canvas.size(canvas.style.pedestalY() - 60) - Pictures.QUESTION.height(dot);
+        Pictures.QUESTION.draw(canvas, x, y, dot, StyleColor.UNKNOWN_MODEL);
     }
 
     private void styleButton(Canvas canvas) {
@@ -455,6 +480,12 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
             canvas.textRight(end, right, y, canvas.text, isSelected ? StyleColor.ROW_TIER_SELECTED : StyleColor.ROW_TIER);
             right -= canvas.width(end, canvas.text) + canvas.size(6);
         }
+        if (entry.found()) {
+            int dot = Math.max(1, canvas.size(2));
+            right -= Pictures.PIN.width(dot);
+            Pictures.PIN.draw(canvas, right, place.y() + (place.height() - Pictures.PIN.height(dot)) / 2, dot, isSelected ? StyleColor.ROW_PIN_SELECTED : StyleColor.ROW_PIN);
+            right -= canvas.size(7);
+        }
         // Whoever has beaten it knows it, also if the list was never open.
         boolean isNew = entry.boss() && memory().isNew(entry.id()) && kills == 0;
         if (isNew) {
@@ -467,6 +498,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         List<Component> hover = new ArrayList<>();
         if (!fitting.equals(name)) hover.addAll(List.of(Component.literal(name), Component.literal(entry.modName()).withStyle(ChatFormatting.GRAY)));
         if (entry.boss() && entry.level() > 0) hover.add(Component.translatable("lexiscope.screen.row.level.hover", entry.level()));
+        if (entry.found()) hover.add(Component.translatable("lexiscope.screen.map.row.hover"));
         if (isNew) hover.add(Component.translatable("lexiscope.screen.row.new.hover"));
         canvas.tip(place, hover);
     }
@@ -494,8 +526,8 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         int kills = Math.max(ClientCodex.kills(selected.key()), progress.kills()), next = Steps.next(selected.steps(), kills);
         List<Number> numbers = new ArrayList<>(List.of(
                 new Number("kills", Items.IRON_SWORD, ScreenTexts.number(kills, locale), next > 0 ? ScreenTexts.text("next_at", next) : "", next > 0 ? List.of(Component.translatable("lexiscope.screen.next_at.hover", next)) : List.of()),
-                new Number("deaths", Items.SKELETON_SKULL, known ? ScreenTexts.number(progress.deaths(), locale) : "", "", List.of())));
-        if (selected.boss()) numbers.add(new Number("best", Items.GOLDEN_APPLE, !known ? "" : tried ? Math.max(1, Math.round(progress.best() * 100)) + "%" : "–", tried ? ScreenTexts.text("best.left") : "", List.of(Component.translatable("lexiscope.screen.best.long"), Component.translatable("lexiscope.screen.best.hover").withStyle(ChatFormatting.GRAY))));
+                new Number("deaths", Items.SKELETON_SKULL, selected.isHidden() ? ScreenTexts.text("hidden.value") : known ? ScreenTexts.number(progress.deaths(), locale) : "", "", List.of())));
+        if (selected.boss()) numbers.add(new Number("best", Items.GOLDEN_APPLE, selected.isHidden() ? ScreenTexts.text("hidden.value") : !known ? "" : tried ? Math.max(1, Math.round(progress.best() * 100)) + "%" : "–", tried ? ScreenTexts.text("best.left") : "", List.of(Component.translatable("lexiscope.screen.best.long"), Component.translatable("lexiscope.screen.best.hover").withStyle(ChatFormatting.GRAY))));
         // At GUI scale 1 and in some languages the words are too wide for the bar, then pictures say the same.
         boolean words = numbers.stream().allMatch(one -> canvas.fits(ScreenTexts.text(one.key), area.width(), canvas.text));
         int step = area.height() / numbers.size(), middle = area.x() + area.width() / 2, head = words ? canvas.text.capitals() : 16 * canvas.line, gap = canvas.size(9);
@@ -532,9 +564,9 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         if (selected.boss() && selected.level() > 0) tier = tier.isEmpty() ? ScreenTexts.text("row.level.hover", selected.level()) : tier + ", " + ScreenTexts.text("row.level", selected.level());
         canvas.textRight(tier, area.right(), y, canvas.text, StyleColor.PAGE_TIER);
         int room = area.width() - (tier.isEmpty() ? 0 : canvas.width(tier, canvas.text) + canvas.size(8));
-        String mod = canvas.fit(selected.modName(), room, canvas.text);
+        String modName = selected.isHidden() ? ScreenTexts.text("hidden.value") : selected.modName(), mod = canvas.fit(modName, room, canvas.text);
         canvas.text(mod, area.x(), y, canvas.text, StyleColor.PAGE_NOTE);
-        if (!mod.equals(selected.modName())) canvas.tip(new Canvas.Rect(area.x(), y, room, canvas.text.capitals()), List.of(Component.literal(selected.modName())));
+        if (!mod.equals(modName)) canvas.tip(new Canvas.Rect(area.x(), y, room, canvas.text.capitals()), List.of(Component.literal(modName)));
         y += canvas.text.capitals() + canvas.size(15);
 
         int gap = canvas.size(6), width = (area.width() - 2 * gap) / 3, height = canvas.size(41);
@@ -557,7 +589,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
         int top = body.y() - page.at();
         canvas.clip(body);
         int end = switch (tab) {
-            case INFO -> new InfoPage(canvas, body, minecraft).draw(selected, details(), top, isLate);
+            case INFO -> new InfoPage(canvas, body, minecraft, this).draw(selected, details(), top, isLate);
             case DROPS -> new DropsPage(canvas, body, minecraft, this, selected).draw(top, isLate);
         };
         canvas.unclip();
@@ -597,7 +629,24 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     @Override
     public void copy(String id) {
         minecraft.keyboardHandler.setClipboard(id);
-        copied = Util.getMillis();
+        answer("tables.copied");
+    }
+
+    private void answer(String key) {
+        answer = Component.translatable("lexiscope.screen." + key);
+        answered = Util.getMillis();
+    }
+
+    @Override
+    public MapStops.State map(Optional<List<Find>> finds) {
+        return stops.state(selected.key(), MapViewer.get().isPresent() ? finds : Optional.empty(), minecraft.level.dimension().location(), minecraft.player.blockPosition());
+    }
+
+    /** The map opens on top, closing it leads back to this screen. */
+    @Override
+    public void showOnMap(Find find) {
+        if (MapViewer.get().filter(map -> map.show(find)).isPresent()) stops.show(find);
+        else answer("map.failed");
     }
 
     /** The server checks it again and sends nothing to others. */
@@ -615,6 +664,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host {
     public void switchTables() {
         showsTables = !showsTables;
         panel = null;
+        ClientCodex.send(new ListRequest(showsTables()));
         if (selected != null) ask();
     }
 

@@ -409,8 +409,8 @@ final class CompatTests {
             // Weapons only count from the first tick on. The frost monarch takes his staff at the end of his entrance, eleven seconds later.
             if (entry.id().getPath().equals("frost_monarch")) mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("loot_n_explore:monarchs_frost_staff"))));
             if (isVanilla) mob.tick();
-            // Bosses of mods do not tick here: they load chunks around them, and the server then never stops.
-            else if (entry.isBoss()) mob.getMainHandItem().forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> Optional.ofNullable(mob.getAttribute(attribute)).ifPresent(own -> own.addOrUpdateTransientModifier(modifier)));
+            // Mobs of mods do not tick here: bosses load chunks around them, and the server then never stops.
+            else mob.getMainHandItem().forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> Optional.ofNullable(mob.getAttribute(attribute)).ifPresent(own -> own.addOrUpdateTransientModifier(modifier)));
             mob.moveTo(where.place, 0, 0);
             // Elites, invaders and weapons of Apotheosis are no usual mobs.
             if (isUsual(mob)) {

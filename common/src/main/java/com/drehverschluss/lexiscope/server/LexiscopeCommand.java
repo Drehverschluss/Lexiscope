@@ -12,6 +12,7 @@ import com.drehverschluss.lexiscope.places.PlaceIndex;
 import com.drehverschluss.lexiscope.places.PlaceOrigin;
 import com.drehverschluss.lexiscope.platform.Services;
 import com.drehverschluss.lexiscope.progress.MobProgress;
+import com.drehverschluss.lexiscope.scan.Scanners;
 import com.drehverschluss.lexiscope.strength.Strength;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
@@ -51,7 +52,7 @@ import net.minecraft.world.entity.EntityType;
 
 /**
  * {@code /lexiscope list [bosses|mobs]}, {@code info <mob>}, {@code check}, {@code progress reset <player> [mob]}, {@code progress set <player> <mob> <kills>} and
- * {@code unlocking <open|kills>} for operators.
+ * {@code unlocking [mobs <open|kills>|bosses <open|scanner>]} for operators.
  */
 public final class LexiscopeCommand {
     /** A longer list goes into a file, the chat only shows the beginning. */
@@ -75,9 +76,13 @@ public final class LexiscopeCommand {
                                 .executes(command -> reset(command.getSource(), GameProfileArgument.getGameProfiles(command, "player"), entry(command))))))
                         .then(Commands.literal("set").then(Commands.argument("player", GameProfileArgument.gameProfile()).then(Commands.argument("mob", ResourceLocationArgument.id()).suggests(LexiscopeCommand::suggestEntries)
                                 .then(Commands.argument("kills", IntegerArgumentType.integer(0)).executes(command -> set(command.getSource(), GameProfileArgument.getGameProfiles(command, "player"), entry(command), IntegerArgumentType.getInteger(command, "kills"))))))))
-                .then(Commands.literal("unlocking").executes(command -> unlocking(command.getSource(), null))
-                        .then(Commands.literal("open").executes(command -> unlocking(command.getSource(), false)))
-                        .then(Commands.literal("kills").executes(command -> unlocking(command.getSource(), true)))));
+                .then(Commands.literal("unlocking").executes(command -> bosses(command.getSource(), null) + mobs(command.getSource(), null))
+                        .then(Commands.literal("mobs").executes(command -> mobs(command.getSource(), null))
+                                .then(Commands.literal("open").executes(command -> mobs(command.getSource(), false)))
+                                .then(Commands.literal("kills").executes(command -> mobs(command.getSource(), true))))
+                        .then(Commands.literal("bosses").executes(command -> bosses(command.getSource(), null))
+                                .then(Commands.literal("open").executes(command -> bosses(command.getSource(), false)))
+                                .then(Commands.literal("scanner").executes(command -> bosses(command.getSource(), true))))));
     }
 
     private static final DynamicCommandExceptionType UNKNOWN = new DynamicCommandExceptionType(id -> ServerTexts.of("info.unknown", id.toString()));
@@ -104,12 +109,21 @@ public final class LexiscopeCommand {
         return players.size();
     }
 
+    /** @param byScanner null only asks */
+    private static int bosses(CommandSourceStack source, @Nullable Boolean byScanner) {
+        if (byScanner != null) Services.PLATFORM.setBossesByScanner(byScanner);
+        CodexServer.of(source.getServer()).checkSettings();
+        boolean now = Services.PLATFORM.bossesByScanner(), works = now && Scanners.areActive();
+        say(source, ServerTexts.of(works ? "unlocking.bosses.scanner" : now ? Scanners.isThere() ? "unlocking.bosses.scanners_off" : "unlocking.bosses.no_scanners" : "unlocking.bosses.open"));
+        return works ? 1 : 0;
+    }
+
     /** @param byKills null only asks */
-    private static int unlocking(CommandSourceStack source, @Nullable Boolean byKills) {
+    private static int mobs(CommandSourceStack source, @Nullable Boolean byKills) {
         if (byKills != null) Services.PLATFORM.setMobsByKills(byKills);
         CodexServer.of(source.getServer()).checkSettings();
         boolean now = Services.PLATFORM.mobsByKills();
-        say(source, ServerTexts.of(now ? "unlocking.kills" : "unlocking.open"));
+        say(source, ServerTexts.of(now ? "unlocking.mobs.kills" : "unlocking.mobs.open"));
         return now ? 1 : 0;
     }
 
@@ -119,7 +133,7 @@ public final class LexiscopeCommand {
 
     private static int reset(CommandSourceStack source, Collection<GameProfile> players, @Nullable CodexMob mob) {
         for (GameProfile player : players) {
-            CodexServer.of(source.getServer()).tracker().reset(player.getId(), mob == null ? null : mob.id());
+            CodexServer.of(source.getServer()).reset(player.getId(), mob == null ? null : mob.id());
             say(source, mob == null ? ServerTexts.of("reset.all", player.getName()) : ServerTexts.of("reset.mob", player.getName(), name(mob)));
         }
         return players.size();

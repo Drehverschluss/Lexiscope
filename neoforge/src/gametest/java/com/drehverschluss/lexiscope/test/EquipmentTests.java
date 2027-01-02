@@ -6,7 +6,7 @@ import static com.drehverschluss.lexiscope.test.Check.that;
 import com.drehverschluss.lexiscope.client.DropGroups;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.codex.CodexMob;
-import com.drehverschluss.lexiscope.codex.Steps;
+import com.drehverschluss.lexiscope.codex.Sight;
 import com.drehverschluss.lexiscope.drops.DropBook;
 import com.drehverschluss.lexiscope.drops.Drops;
 import com.drehverschluss.lexiscope.drops.Drops.Worn;
@@ -71,7 +71,7 @@ final class EquipmentTests {
 
     /** The lines a reader sees, those with several items with their number. */
     private static List<Integer> groups(Drops drops) {
-        List<MobDrops.Line> lines = MobDrops.of(0, false, drops, Steps.EVERYTHING, Optional.empty(), Optional.empty()).getFirst().lines();
+        List<MobDrops.Line> lines = MobDrops.of(0, false, drops, Sight.ALL, Optional.empty(), Optional.empty()).getFirst().lines();
         return DropGroups.of(lines, IntStream.range(0, lines.size()).boxed().toList()).stream().map(List::size).toList();
     }
 
@@ -101,7 +101,7 @@ final class EquipmentTests {
             int lines = groups(drops(helper, mob.id().getPath())).size();
             if (lines > 7) TestMod.LOG.info("Equipment: {} has {} lines", mob.id(), lines);
         }
-        MobDrops packet = MobDrops.of(7, false, zombie, Steps.EVERYTHING, Optional.empty(), Optional.empty()).getFirst();
+        MobDrops packet = MobDrops.of(7, false, zombie, Sight.ALL, Optional.empty(), Optional.empty()).getFirst();
         equal(TestList.overTheWire(helper, MobDrops.STREAM_CODEC, packet, 10_000).lines().stream().map(MobDrops.Line::worn).toList(), zombie.lines().stream().map(Drops.Line::worn).toList(), "over the wire");
     }
 

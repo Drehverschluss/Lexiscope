@@ -101,7 +101,7 @@ public final class ClientDrops {
         // Its lines can be in another order now, so whatever belongs to one of them is asked for again.
         KNOWN.keySet().removeIf(one -> one.mob == drops.mob() && !one.equals(question) && (one.what == What.ROW.ordinal() || one.what == What.MADE.ordinal() || one.what == What.TABLES.ordinal()));
         receive(question, drops, MobDrops::part, MobDrops::parts, MobDrops::lines,
-                (first, lines) -> new MobDrops(first.mob(), true, first.all(), 0, 1, lines, first.rows(), first.open(), first.here(), first.power()));
+                (first, lines) -> new MobDrops(first.mob(), true, first.all(), 0, 1, lines, first.rows(), first.sight(), first.here(), first.power()));
     }
 
     public static void receive(DropItems items) {

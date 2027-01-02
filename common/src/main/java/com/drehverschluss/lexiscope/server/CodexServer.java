@@ -3,12 +3,13 @@ package com.drehverschluss.lexiscope.server;
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
-import com.drehverschluss.lexiscope.codex.Steps;
+import com.drehverschluss.lexiscope.codex.Sight;
 import com.drehverschluss.lexiscope.data.GroupFiles;
 import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.data.RuleFiles;
 import com.drehverschluss.lexiscope.drops.DropBook;
 import com.drehverschluss.lexiscope.drops.Drops;
+import com.drehverschluss.lexiscope.drops.Equipment;
 import com.drehverschluss.lexiscope.learn.Adjustment;
 import com.drehverschluss.lexiscope.learn.BossBarWatch;
 import com.drehverschluss.lexiscope.learn.Encounters;
@@ -17,12 +18,14 @@ import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.DropItems;
 import com.drehverschluss.lexiscope.network.DropsRequest;
 import com.drehverschluss.lexiscope.network.KillCounts;
+import com.drehverschluss.lexiscope.network.ListRequest;
 import com.drehverschluss.lexiscope.network.LootView;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.network.MobDrops;
 import com.drehverschluss.lexiscope.network.MobRequest;
 import com.drehverschluss.lexiscope.network.TableRequest;
 import com.drehverschluss.lexiscope.network.TableView;
+import com.drehverschluss.lexiscope.network.Unlocked;
 import com.drehverschluss.lexiscope.places.Here;
 import com.drehverschluss.lexiscope.places.Homes;
 import com.drehverschluss.lexiscope.places.PlaceIndex;
@@ -32,6 +35,7 @@ import com.drehverschluss.lexiscope.platform.Services;
 import com.drehverschluss.lexiscope.progress.MobProgress;
 import com.drehverschluss.lexiscope.progress.Progress;
 import com.drehverschluss.lexiscope.progress.Tracker;
+import com.drehverschluss.lexiscope.scan.ScannerMod;
 import com.drehverschluss.lexiscope.strength.Strength;
 import com.drehverschluss.lexiscope.strength.StrengthCalculator;
 import com.drehverschluss.lexiscope.strength.StrengthSources;
@@ -77,15 +81,16 @@ public final class CodexServer {
     private Codex codex;
     private PlaceIndex places = PlaceIndex.EMPTY;
     private DropBook drops;
-    private CodexList list = new CodexList(List.of());
-    /** Players unlock normal mobs by kills. */
-    private boolean byKills;
+    /** With everything in it, see {@link Unlocking#list} for the one a player gets. */
+    private CodexList list = new CodexList(List.of(), Optional.empty());
+    private final Unlocking unlocking;
     /** What every player was told last. The numbers of its lines are only true for the place the player was at. */
     private final Map<UUID, Told> told = new HashMap<>();
     @Nullable
     private TemplateSearch search;
 
-    private record Told(CodexMob mob, Drops drops) {}
+    /** @param withNumbers the player was told the chances as well */
+    private record Told(CodexMob mob, Drops drops, boolean withNumbers) {}
 
     private CodexServer(MinecraftServer server) {
         this.server = server;
@@ -93,6 +98,7 @@ public final class CodexServer {
         encounters = new Encounters(knowledge);
         progress = Progress.of(server);
         tracker = new Tracker(server, () -> codex, progress, this::met, server::getTickCount);
+        unlocking = new Unlocking(server, () -> codex, () -> places, progress, tracker);
         build();
         search();
     }
@@ -109,8 +115,22 @@ public final class CodexServer {
     public static void stopped() {
         if (running != null && running.search != null) running.search.cancel();
         running = null;
+        Equipment.forget();
         BossBarWatch.clear();
     }
+
+    /** For the mod with the scanners. It lives longer than a world. */
+    public static final ScannerMod.Listener SCANNERS = new ScannerMod.Listener() {
+        @Override
+        public void raised(ServerPlayer player) {
+            of(player.server).unlocking.listener.raised(player);
+        }
+
+        @Override
+        public void reset(ServerPlayer player) {
+            of(player.server).unlocking.listener.reset(player);
+        }
+    };
 
     // ------------------------------------------------------------ building
 
@@ -127,6 +147,7 @@ public final class CodexServer {
         places = PlaceIndex.build(server, structures, knowledge.places());
         buildBosses();
         buildList();
+        unlocking.rebuilt();
     }
 
     private void buildBosses() {
@@ -145,8 +166,8 @@ public final class CodexServer {
     }
 
     private void buildList() {
-        byKills = Services.PLATFORM.mobsByKills();
-        list = CodexList.of(codex, places, boss -> levels.getOrDefault(boss.type(), 0), byKills);
+        unlocking.readSettings();
+        list = CodexList.of(codex, places, boss -> levels.getOrDefault(boss.type(), 0), unlocking.byKills());
     }
 
     private void search() {
@@ -168,11 +189,12 @@ public final class CodexServer {
 
     /** With the kills: in a new list a special entry can have the number of another one. */
     private void sendList(ServerPlayer player) {
-        if (Services.NETWORK.sendToPlayer(player, list)) sendKills(player, codex.entries(), true);
+        if (Services.NETWORK.sendToPlayer(player, unlocking.list(player, list))) sendKills(player, codex.entries(), true);
     }
 
     /** After {@code /reload}, when files and tags are in place. */
     public void reloaded() {
+        unlocking.forgetReport();
         build();
         search();
         sendList();
@@ -183,6 +205,7 @@ public final class CodexServer {
     /** While the player is joining, before the game counts anything. */
     public void joined(ServerPlayer player) {
         tracker.joined(player);
+        unlocking.joined(player);
         sendList(player);
     }
 
@@ -190,10 +213,13 @@ public final class CodexServer {
         tracker.left(player);
         limit.forget(player.getUUID());
         told.remove(player.getUUID());
+        unlocking.left(player);
     }
 
     public void tick() {
         drops.work(DROPS_NANOS);
+        // Not everybody in the same tick.
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) if (Math.floorMod(server.getTickCount() + player.getUUID().hashCode(), NEWS) == 0) tellNews(player);
         if (server.getTickCount() % NEWS != 0) return;
         tracker.endOldFights();
         checkSettings();
@@ -206,16 +232,22 @@ public final class CodexServer {
             build();
             sendList();
         }
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            Set<ResourceLocation> news = tracker.takeNews(player.getUUID());
-            if (!news.isEmpty()) sendKills(player, news.stream().flatMap(id -> codex.get(id).stream()).toList(), false);
-        }
+    }
+
+    /** Once a second: what scanners and kills have shown, and what has changed by it. */
+    public void tellNews(ServerPlayer player) {
+        unlocking.update(player);
+        List<CodexMob> news = tracker.takeNews(player.getUUID()).stream().flatMap(id -> codex.get(id).stream()).toList();
+        if (unlocking.isOtherList(player)) sendList(player);
+        else if (!news.isEmpty()) sendKills(player, news, false);
+        List<CodexMob> unlocked = news.isEmpty() ? List.of() : unlocking.unlocked(player, news);
+        if (!unlocked.isEmpty()) Services.NETWORK.sendToPlayer(player, new Unlocked(unlocked.getFirst().key(), unlocked.size() - 1));
     }
 
     /** Somebody may have changed them while the server runs, with the command or in the file. */
     public void checkSettings() {
         boolean isNew = !StrengthSources.state().equals(calculation);
-        if (byKills == Services.PLATFORM.mobsByKills() && !isNew) return;
+        if (!unlocking.readSettings() && !isNew) return;
         if (isNew) buildBosses();
         buildList();
         sendList();
@@ -224,6 +256,7 @@ public final class CodexServer {
     private void sendKills(ServerPlayer player, Iterable<CodexMob> mobs, boolean onlyKnown) {
         Map<Integer, Integer> kills = new HashMap<>();
         for (CodexMob mob : mobs) {
+            if (!unlocking.sight(player, mob, false).has(Sight.Part.NAME)) continue;
             int count = progress.view(player.getUUID(), mob.id()).kills();
             if (count > 0 || !onlyKnown) kills.put(mob.key(), count);
         }
@@ -242,32 +275,35 @@ public final class CodexServer {
         if (limit.allows(player.getUUID(), server.getTickCount())) answer(player, request).forEach(packet -> Services.NETWORK.sendToPlayer(player, packet));
     }
 
-    /** Loot tables are for whoever makes the pack. The button is hidden for everybody else, but a changed client could still ask. */
-    private static boolean mayReadTables(ServerPlayer player) {
-        return player.hasPermissions(2) || player.isCreative();
+    public void asked(ServerPlayer player, ListRequest request) {
+        if (!limit.allows(player.getUUID(), server.getTickCount())) return;
+        unlocking.wants(player, request.all());
+        if (unlocking.isOtherList(player)) sendList(player);
+    }
+
+    /** Back to zero. What the mod with the scanners still knows comes back from there. @param mob null for everything */
+    public void reset(UUID player, @Nullable ResourceLocation mob) {
+        tracker.reset(player, mob);
+        unlocking.lookAgain(player);
     }
 
     // ------------------------------------------------------------ what a player may know
 
-    /** How many parts of a mob a player has unlocked, see {@link Steps}. */
-    private int open(ServerPlayer player, CodexMob mob, boolean all) {
-        if (!byKills || mob.isBoss() || player.isCreative() || all && mayReadTables(player)) return Steps.EVERYTHING;
-        return Steps.open(mob.steps(), progress.known(player.getUUID(), mob.id()));
+    /** The entry, unless the player may not even know that it is there. Then it is the same as an entry that does not exist. */
+    private Optional<CodexMob> visible(ServerPlayer player, int key, boolean all) {
+        return codex.get(key).filter(mob -> unlocking.sight(player, mob, all).has(Sight.Part.NAME));
     }
 
-    /**
-     * For everything that shows a mob without a kill, like a scanner: the player then knows as much as after the first kill. The counter of kills stays as it is. Costs
-     * nothing if the player knows the mob already.
-     */
-    public void unlock(ServerPlayer player, Mob mob) {
-        codex.get(mob.getType()).filter(entry -> !entry.isBoss()).ifPresent(entry -> tracker.scanned(player.getUUID(), entry.id()));
-        codex.groupsOf(mob).forEach(group -> tracker.scanned(player.getUUID(), group.id()));
+    private static Drops shown(Drops drops, Sight sight) {
+        return sight.has(Sight.Part.CHANCES) ? drops : drops.withoutNumbers();
     }
 
     /** What the player was told if it is about the same mob, otherwise for the place where the player is now. */
-    private Optional<Drops> told(ServerPlayer player, CodexMob mob) {
+    private Optional<Drops> told(ServerPlayer player, CodexMob mob, Sight sight) {
         Told last = told.get(player.getUUID());
-        return last != null && last.mob.equals(mob) ? Optional.of(last.drops) : drops.of(mob, here(player, mob));
+        // Somebody may have left creative mode since then.
+        boolean isFine = last != null && last.mob.equals(mob) && (!last.withNumbers || sight.has(Sight.Part.CHANCES));
+        return isFine ? Optional.of(last.drops) : drops.of(mob, here(player, mob)).map(drops -> shown(drops, sight));
     }
 
     /** What the drops of a mob are asked for: the place of the player, or the one where a boss lives. */
@@ -287,23 +323,23 @@ public final class CodexServer {
 
     /** Nothing for a wrong request, and nothing about loot tables for players who may not see them. */
     public List<CustomPacketPayload> answer(ServerPlayer player, DropsRequest request) {
-        Optional<CodexMob> mob = codex.get(request.mob());
+        Optional<CodexMob> mob = visible(player, request.mob(), request.all());
         if (mob.isEmpty() || request.what() < 0 || request.what() >= DropsRequest.What.values().length) return List.of();
         DropsRequest.What what = DropsRequest.What.values()[request.what()];
-        if (what == DropsRequest.What.TABLES && !mayReadTables(player)) return List.of();
+        if (what == DropsRequest.What.TABLES && !Unlocking.mayReadTables(player)) return List.of();
+        Sight sight = unlocking.sight(player, mob.get(), request.all() || what == DropsRequest.What.TABLES);
         Here here = here(player, mob.get());
-        Optional<Drops> known = what == DropsRequest.What.DROPS ? drops.of(mob.get(), here) : told(player, mob.get());
+        Optional<Drops> known = what == DropsRequest.What.DROPS ? drops.of(mob.get(), here).map(drops -> shown(drops, sight)) : told(player, mob.get(), sight);
         if (known.isEmpty()) return what == DropsRequest.What.DROPS ? List.of(MobDrops.notReady(request.mob())) : List.of();
         List<?> all = what == DropsRequest.What.ROW ? known.get().rows() : known.get().lines();
         if (request.index() < 0 || (what == DropsRequest.What.ROW || what == DropsRequest.What.MADE) && request.index() >= all.size()) return List.of();
-        int open = open(player, mob.get(), request.all());
         // What is still hidden is only asked for by changed clients.
-        if (what == DropsRequest.What.MADE && open < Steps.OWN_DROPS || what == DropsRequest.What.ROW && open < MobDrops.Row.part(known.get().rows().get(request.index()))) return List.of();
-        if (what == DropsRequest.What.DROPS) told.put(player.getUUID(), new Told(mob.get(), known.get()));
+        if (what == DropsRequest.What.MADE && !sight.has(Sight.Part.OWN_DROPS) || what == DropsRequest.What.ROW && !sight.hasRow(MobDrops.Row.part(known.get().rows().get(request.index())))) return List.of();
+        if (what == DropsRequest.What.DROPS) told.put(player.getUUID(), new Told(mob.get(), known.get(), sight.has(Sight.Part.CHANCES)));
         return List.copyOf(switch (what) {
             case DROPS -> {
                 Optional<Range> power = powerLevel(mob.get(), here);
-                yield MobDrops.of(request.mob(), request.all(), known.get(), open, !mob.get().isBoss() && (known.get().asksPlace() || power.isPresent()) ? Optional.of(here.view()) : Optional.empty(), power);
+                yield MobDrops.of(request.mob(), request.all(), known.get(), sight, !mob.get().isBoss() && (known.get().asksPlace() || power.isPresent()) ? Optional.of(here.view()) : Optional.empty(), power);
             }
             case ROW -> DropItems.of(request.mob(), request.index(), known.get().rows().get(request.index()));
             case MADE -> DropItems.of(request.mob(), request.index(), known.get().lines().get(request.index()).made());
@@ -314,19 +350,23 @@ public final class CodexServer {
     public List<CustomPacketPayload> answer(ServerPlayer player, TableRequest request) {
         Optional<CodexMob> mob = codex.get(request.mob());
         ResourceLocation table = ResourceLocation.tryParse(request.table());
-        if (mob.isEmpty() || table == null || !mayReadTables(player)) return List.of();
+        if (mob.isEmpty() || table == null || !Unlocking.mayReadTables(player)) return List.of();
         return List.copyOf(TableView.of(request.mob(), request.table(), drops.entries(table, mob.get(), here(player, mob.get())), drops.problems(table, mob.get())));
     }
 
-    /** Empty for everything that is not in the list. Nothing is created or calculated then. */
+    /** Empty for everything that is not in the list of this player. Nothing is created or calculated then. */
     public Optional<MobDetails> answer(ServerPlayer player, MobRequest request) {
-        return codex.get(request.mob()).map(mob -> {
-            int open = open(player, mob, request.all());
-            boolean hasStrength = mob.special().isEmpty() && open >= Steps.STRENGTH;
-            Optional<Strength> strength = hasStrength ? strength(mob, player.serverLevel(), player.blockPosition(), player) : Optional.empty();
+        return visible(player, request.mob(), request.all()).map(mob -> {
+            Sight sight = unlocking.sight(player, mob, request.all());
+            boolean isStrong = sight.has(Sight.Part.STRENGTH), hidesMore = false;
+            Optional<Strength> strength = isStrong && mob.special().isEmpty() ? strength(mob, player.serverLevel(), player.blockPosition(), player) : Optional.empty();
+            if (!sight.has(Sight.Part.MORE_PLAYERS) && strength.flatMap(Strength::perPlayer).isPresent()) {
+                hidesMore = true;
+                strength = strength.map(Strength::withoutMorePlayers);
+            }
             return new MobDetails(request.mob(), strength, mob.isBoss() || strength.isEmpty() || strength.get().sources().isEmpty() ? Optional.empty() : Optional.of(Here.of(player, mob.type()).view()),
-                    open >= Steps.STRENGTH ? mob.special().flatMap(special -> special.file().content().marker()).flatMap(GroupFiles.Marker::persistentData).map(marker -> StrengthSources.extras(marker, player)).orElse(List.of()) : List.of(),
-                    MobDetails.Places.of(places.of(mob.id()), mob.special().isEmpty() && isSearching()), progress.view(player.getUUID(), mob.id()), open);
+                    isStrong ? mob.special().flatMap(special -> special.file().content().marker()).flatMap(GroupFiles.Marker::persistentData).map(marker -> StrengthSources.extras(marker, player)).orElse(List.of()) : List.of(),
+                    MobDetails.Places.of(places.of(mob.id()), mob.special().isEmpty() && isSearching()), progress.view(player.getUUID(), mob.id()), sight, hidesMore, unlocking.finds(player, mob));
         });
     }
 
@@ -370,8 +410,14 @@ public final class CodexServer {
         return drops;
     }
 
+    /** With everything in it, no matter who is asking. */
     public CodexList list() {
         return list;
+    }
+
+    /** What is sent to this player. */
+    public CodexList list(ServerPlayer player) {
+        return unlocking.list(player, list);
     }
 
     /** Places in structures may still be missing. */

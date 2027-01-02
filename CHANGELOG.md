@@ -31,7 +31,7 @@
 - A file of Lexiscope in the world that can't be read is kept instead of being overwritten.
 - Special entries that stand for several mobs, with a counter of their own, from data packs.
 - Rules in data packs for loot that a script or mod gives to all hostile mobs, with chances for different sources and places.
-- Optional: players unlock strength and drops of normal mobs by kills, everybody alone. Off by default, in the new server config or with `/lexiscope unlocking`. The steps can be changed with data packs, and the server never sends what is still hidden.
+- Optional: players unlock strength and drops of normal mobs by kills, everybody alone. Off by default, in the new server config or with `/lexiscope unlocking mobs`. The steps can be changed with data packs, and the server never sends what is still hidden.
 - Tags that move a mob into another group: `lexiscope:hostile`, `lexiscope:animals`, `lexiscope:water`.
 - Dynamic Difficulty: the level of every mob and boss in the list and on its page, and what it adds to health, armor and damage. Bosses are sorted by tier and then by level.
 - Dungeon Difficulty: the bonus of dungeons and dimensions, and the one for more players. Also works with Dungeon Difficulty Addition.
@@ -51,4 +51,10 @@
 - The search for structures goes on if another mod has a broken structure or building part, and only leaves that one out.
 - `hits` and `by_difficulty` in the files for mobs whose hits are not simply their attack damage or whose values depend on the difficulty, and `boss_health` in the rules for packs that give bosses more health in groups.
 - Bosses stand clearly larger on the pedestal than all other mobs. Long and winged bodies are measured as they are drawn, so nothing floats above it or sinks in, and models that only show after a moment are there as well.
+- Journeyscope: a button on the page of a boss or mob opens the map at its structure, a pin in the list marks bosses whose structure you have found. Several structures come one after the other, the nearest one that is not done first.
+- Optional, with the scanners of Journeyscope: bosses start as "????????", and structure and danger scanners show more and more about them, everybody alone. Off by default, in the server config or with `/lexiscope unlocking bosses`. A victory shows everything, and data packs can change which tier shows what.
+- With these scanners, a mob in range of a danger scanner counts like the first kill where normal mobs are unlocked by kills.
+- A short line above the hotbar when something was unlocked. Every player can turn it off.
+- Mobs that always hold a weapon show their attack with it, like the Deepling or the Draugr of L_Ender's Cataclysm.
+- Mobs of one mod that share a name are told apart, like "Amazon" and "Amazon (Camp)" of MineColonies.
 - `/lexiscope list [bosses|mobs]`, `/lexiscope info <mob>`, `/lexiscope progress reset <player> [mob]` and `/lexiscope progress set <player> <mob> <kills>` for operators.

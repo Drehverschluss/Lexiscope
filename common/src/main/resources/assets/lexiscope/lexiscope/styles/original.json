@@ -104,6 +104,18 @@
     "tables_selected_fill": "#14524B",
     "no_model_fill": "#CC17100C",
     "no_model_border": "#C79A4B",
-    "no_model_text": "#F0DFB8"
+    "no_model_text": "#F0DFB8",
+    "map_fill": "#14524B",
+    "map_hover_fill": "#1D6A61",
+    "map_border": "#0C312D",
+    "map_line": "#3AA697",
+    "map_text": "#F6E3B4",
+    "map_pin": "#7FF0DF",
+    "map_off_fill": "#CDB993",
+    "map_off_border": "#A38C64",
+    "map_off_text": "#55432D",
+    "row_pin": "#4FD6C4",
+    "row_pin_selected": "#0F6A60",
+    "unknown_model": "#8C7040"
   }
 }

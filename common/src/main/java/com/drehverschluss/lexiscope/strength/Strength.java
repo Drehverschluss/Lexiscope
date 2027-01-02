@@ -58,6 +58,11 @@ public record Strength(Range health, Range armor, Range toughness, List<AttackKi
 
     public static final StreamCodec<RegistryFriendlyByteBuf, Strength> STREAM_CODEC = StreamCodec.ofMember(Strength::write, Strength::read);
 
+    /** For somebody who may not know yet what other players change. */
+    public Strength withoutMorePlayers() {
+        return new Strength(health, armor, toughness, attackKinds, attack, level, Optional.empty(), parts, sources, notes, adjusted);
+    }
+
     private void write(RegistryFriendlyByteBuf to) {
         Range.STREAM_CODEC.encode(to, health);
         Range.STREAM_CODEC.encode(to, armor);

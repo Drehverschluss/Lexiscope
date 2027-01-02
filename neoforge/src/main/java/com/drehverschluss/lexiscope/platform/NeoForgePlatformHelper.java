@@ -54,6 +54,17 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
     }
 
     @Override
+    public boolean bossesByScanner() {
+        return LexiscopeServerConfig.BOSSES.get() == LexiscopeServerConfig.BossUnlocking.SCANNER;
+    }
+
+    @Override
+    public void setBossesByScanner(boolean on) {
+        LexiscopeServerConfig.BOSSES.set(on ? LexiscopeServerConfig.BossUnlocking.SCANNER : LexiscopeServerConfig.BossUnlocking.OPEN);
+        LexiscopeServerConfig.SPEC.save();
+    }
+
+    @Override
     public List<String> modVersions() {
         return ModList.get().getMods().stream().map(mod -> mod.getModId() + "=" + mod.getVersion()).toList();
     }

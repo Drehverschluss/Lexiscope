@@ -23,8 +23,10 @@ public enum StyleColor {
     TAB_FILL, TAB_BORDER, TAB_TEXT, TAB_SELECTED_FILL, TAB_SELECTED_TEXT, TAB_HOVER_FILL,
     /** The small button for loot tables. */
     TABLES_FILL, TABLES_BORDER, TABLES_HOVER_FILL, TABLES_SELECTED_FILL,
-    /** Instead of a model that can't be drawn. */
-    NO_MODEL_FILL, NO_MODEL_BORDER, NO_MODEL_TEXT;
+    /** The button that opens the map, the same one when it can't, and the small pin in the list. */
+    MAP_FILL, MAP_HOVER_FILL, MAP_BORDER, MAP_LINE, MAP_TEXT, MAP_PIN, MAP_OFF_FILL, MAP_OFF_BORDER, MAP_OFF_TEXT, ROW_PIN, ROW_PIN_SELECTED,
+    /** Instead of a model that can't be drawn, and of one the player has not found yet. */
+    NO_MODEL_FILL, NO_MODEL_BORDER, NO_MODEL_TEXT, UNKNOWN_MODEL;
 
     public String key() {
         return name().toLowerCase(Locale.ROOT);

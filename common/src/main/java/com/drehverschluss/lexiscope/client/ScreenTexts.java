@@ -1,10 +1,12 @@
 package com.drehverschluss.lexiscope.client;
 
 import com.drehverschluss.lexiscope.Names;
+import com.drehverschluss.lexiscope.codex.BossSteps;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.MobEntry.Place;
 import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.drops.Why;
+import com.drehverschluss.lexiscope.network.CodexList;
 import com.drehverschluss.lexiscope.network.CodexList.Line;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.places.Here;
@@ -43,7 +45,26 @@ public final class ScreenTexts {
     }
 
     public static String name(Line entry) {
+        return entry.isHidden() ? text("hidden.name") : ownName(entry) + EntryNames.behind(entry, ScreenTexts::ownName);
+    }
+
+    private static String ownName(Line entry) {
         return entry.special().map(special -> words(special.name())).orElseGet(() -> name(entry.type()));
+    }
+
+    // ------------------------------------------------------------ what a scanner would show
+
+    /** "Danger Scanner 2 shows this.", with the tier that really helps where the boss lives. */
+    public static String scanner(Line boss, BossSteps steps, String key, BossSteps.Step... needed) {
+        return text("scanner." + key, steps.needed(List.of(needed), boss.clue().map(CodexList.Clue::least).orElse(1)));
+    }
+
+    /** What to do with a danger scanner at all. */
+    public static String scannerHint(Line boss, BossSteps steps) {
+        CodexList.Clue clue = boss.clue().orElse(new CodexList.Clue(1, true));
+        int tier = steps.needed(List.of(BossSteps.Step.STRENGTH), clue.least());
+        String hint = text((clue.inStructure() ? "scanner.scan" : "scanner.meet") + (tier > 1 ? ".tier" : ""), tier);
+        return clue.least() > 1 ? hint + " " + text("scanner.below_ground") : hint;
     }
 
     /** Some texts say "this boss", then there is another one for mobs. */

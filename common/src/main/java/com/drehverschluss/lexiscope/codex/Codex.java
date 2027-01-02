@@ -158,6 +158,11 @@ public final class Codex {
         return all;
     }
 
+    /** Only the entries that stand for several mobs. */
+    public List<CodexMob> groups() {
+        return groups;
+    }
+
     /** The special entries this mob belongs to. */
     public List<CodexMob> groupsOf(Mob mob) {
         return groups.isEmpty() ? List.of() : groups.stream().filter(group -> fits(mob, group.special().orElseThrow().file().content())).toList();

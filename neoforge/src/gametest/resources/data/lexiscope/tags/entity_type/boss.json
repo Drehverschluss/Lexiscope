@@ -1,1 +1,1 @@
-{ "values": ["lexiscope_tests:refused"] }
+{ "values": ["lexiscope_tests:refused", "lexiscope_tests:scanned", "lexiscope_tests:buried", "lexiscope_tests:endling"] }

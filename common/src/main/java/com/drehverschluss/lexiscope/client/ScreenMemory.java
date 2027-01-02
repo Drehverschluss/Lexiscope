@@ -27,6 +27,9 @@ import net.minecraft.resources.ResourceLocation;
 public final class ScreenMemory {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
+    /** In place of a boss while the player has not found a single one: the list was there, so the next one is new. */
+    private static final ResourceLocation NOBODY = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "nobody");
+
     private final Path file;
     private final Set<ResourceLocation> known = new TreeSet<>(), fresh = new TreeSet<>();
     private final Map<Section, ResourceLocation> selected = new EnumMap<>(Section.class);
@@ -65,6 +68,7 @@ public final class ScreenMemory {
     /** All bosses of a list that has just arrived. */
     public void seen(Collection<ResourceLocation> bosses) {
         boolean first = known.isEmpty();
+        if (bosses.isEmpty()) changed |= known.add(NOBODY);
         for (ResourceLocation boss : bosses) {
             if (!known.add(boss)) continue;
             changed = true;

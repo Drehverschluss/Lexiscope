@@ -20,6 +20,11 @@ public interface IClientHelper {
 
     void setStyleButton(boolean on);
 
+    /** Is there a message when something new is unlocked. */
+    boolean unlockMessages();
+
+    void setUnlockMessages(boolean on);
+
     /** Is there a button in the inventory. */
     boolean inventoryButton();
 

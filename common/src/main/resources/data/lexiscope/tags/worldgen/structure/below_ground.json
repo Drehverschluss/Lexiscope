@@ -1,0 +1,14 @@
+{
+  "values": [
+    "minecraft:ancient_city",
+    "minecraft:stronghold",
+    "minecraft:trial_chambers",
+    { "id": "bosses_of_mass_destruction:void_blossom", "required": false },
+    { "id": "cataclysm:amethyst_nest", "required": false },
+    { "id": "cataclysm:ancient_factory", "required": false },
+    { "id": "deeperdarker:ancient_temple", "required": false },
+    { "id": "loot_n_explore:frozen_depths/glacial_tomb", "required": false },
+    { "id": "mowziesmobs:wrought_chamber", "required": false },
+    { "id": "remnant_bosses:gravebound_catacombs", "required": false }
+  ]
+}

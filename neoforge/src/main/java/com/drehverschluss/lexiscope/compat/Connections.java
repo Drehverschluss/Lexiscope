@@ -2,12 +2,16 @@ package com.drehverschluss.lexiscope.compat;
 
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.drops.DropSources;
+import com.drehverschluss.lexiscope.client.MapViewer;
 import com.drehverschluss.lexiscope.platform.Services;
+import com.drehverschluss.lexiscope.scan.Scanners;
+import com.drehverschluss.lexiscope.server.CodexServer;
 import com.drehverschluss.lexiscope.strength.BossHealthRule;
 import com.drehverschluss.lexiscope.strength.StrengthSources;
 import java.util.HashSet;
 import java.util.Set;
 import net.neoforged.fml.ModList;
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 
 /**
  * The only place that knows other mods. Every connection is a class of its own behind one of the interfaces of Lexiscope and is only touched if its mod is installed. A
@@ -38,6 +42,20 @@ public final class Connections {
         connect("bosses_of_mass_destruction", () -> DropSources.add(new BossesOfMassDestructionLoot()));
         connect("brutalbosses", () -> DropSources.add(new BrutalBossesLoot()));
         connect("renegades", () -> DropSources.add(new RenegadesLoot()));
+
+        // Older ones only have the map, and nothing other mods could ask.
+        connect("journeyscope", "0.3.0", () -> Scanners.set(new JourneyscopeScanners(CodexServer.SCANNERS)));
+    }
+
+    /** What needs classes of the client, called from there. */
+    public static void connectClient() {
+        connect("journeyscope", "0.3.0", () -> MapViewer.set(new JourneyscopeMap()));
+    }
+
+    /** @param least an older version is no mistake, only this connection is missing then */
+    private static void connect(String mod, String least, Runnable connect) {
+        if (!isInstalled(mod) || new DefaultArtifactVersion(version(mod)).compareTo(new DefaultArtifactVersion(least)) >= 0) connect(mod, connect);
+        else if (CONNECTED.add(mod)) Constants.LOG.warn("Lexiscope: no connection with {} {}, it needs {} or newer", mod, version(mod), least);
     }
 
     /** @param connect must only name classes of this package. Everything of the other mod is touched in the constructor, so that it fails here and not in the game */

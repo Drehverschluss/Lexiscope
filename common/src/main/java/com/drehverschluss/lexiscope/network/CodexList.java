@@ -1,6 +1,7 @@
 package com.drehverschluss.lexiscope.network;
 
 import com.drehverschluss.lexiscope.Constants;
+import com.drehverschluss.lexiscope.codex.BossSteps;
 import com.drehverschluss.lexiscope.codex.Codex;
 import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.codex.EntryKey;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.ToIntFunction;
+import javax.annotation.Nullable;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -21,25 +23,62 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 
-/** Server to client, when joining and after {@code /reload}: all bosses and mobs, a few bytes each. Everything else only comes on request. */
-public record CodexList(List<Line> lines) implements CustomPacketPayload {
+/**
+ * Server to client, when joining, after {@code /reload} and when the player has found another boss: all bosses and mobs, a few bytes each. Everything else only comes on
+ * request.
+ *
+ * @param scanner which scanner shows what about a boss, empty if nothing about bosses is hidden
+ */
+public record CodexList(List<Line> lines, Optional<BossSteps> scanner) implements CustomPacketPayload {
     public static final Type<CodexList> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "list"));
     public static final StreamCodec<RegistryFriendlyByteBuf, CodexList> STREAM_CODEC = StreamCodec.ofMember(CodexList::write, CodexList::read);
 
     /**
+     * What a player can do to learn more about a boss. Also says where it lives, but only as much as somebody needs who wants to scan it.
+     *
+     * @param least the lowest tier of a danger scanner that works there, 1 if all of them do
+     * @param inStructure its structure can be scanned, otherwise only the boss itself
+     */
+    public record Clue(int least, boolean inStructure) {}
+
+    /**
+     * @param type null for a boss the player has not found yet, see {@link #hidden}
      * @param tier 1 to 6, 0 without one
      * @param level the highest level of a boss, 0 if nobody knows levels
      * @param model what a file says about the picture. Part of the list so that the picture never jumps when the details arrive
      * @param steps how many kills show how much, see {@link Steps}. Empty if everything is open
      * @param special for an entry that stands for several mobs, {@code type} is only its picture then
+     * @param found the player has discovered a structure of this boss
+     * @param clue only if something about this boss is still hidden
+     * @param number only for a hidden one: its place among the others. It says nothing about which boss it is
      */
-    public record Line(EntityType<?> type, boolean boss, boolean miniboss, int tier, int level, MobKind kind, String modName, Optional<ResourceLocation> dimension, Optional<Model> model, List<Integer> steps,
-            Optional<Special> special) {
+    public record Line(@Nullable EntityType<?> type, boolean boss, boolean miniboss, int tier, int level, MobKind kind, String modName, Optional<ResourceLocation> dimension, Optional<Model> model, List<Integer> steps,
+            Optional<Special> special, boolean found, Optional<Clue> clue, int number) {
+        public Line(EntityType<?> type, boolean boss, boolean miniboss, int tier, int level, MobKind kind, String modName, Optional<ResourceLocation> dimension, Optional<Model> model, List<Integer> steps, Optional<Special> special) {
+            this(type, boss, miniboss, tier, level, kind, modName, dimension, model, steps, special, false, Optional.empty(), 0);
+        }
+
+        /** A boss of which the player may only know that it is there. */
+        public static Line hidden(int number, int tier, Clue clue) {
+            return new Line(null, true, false, tier, 0, MobKind.HOSTILE, "", Optional.empty(), Optional.empty(), List.of(), Optional.empty(), false, Optional.of(clue), number);
+        }
+
+        /** The same boss for one player. */
+        public Line seen(boolean withLevel, boolean found, Optional<Clue> clue) {
+            return new Line(type, boss, miniboss, tier, withLevel ? level : 0, kind, modName, dimension, model, steps, special, found, clue, number);
+        }
+
+        public boolean isHidden() {
+            return type == null;
+        }
+
         public int key() {
+            if (type == null) return EntryKey.hidden(number);
             return special.map(one -> EntryKey.group(one.number)).orElseGet(() -> EntryKey.of(type));
         }
 
         public ResourceLocation id() {
+            if (type == null) return ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "hidden/" + number);
             return special.map(Special::id).orElseGet(() -> EntityType.getKey(type));
         }
     }
@@ -56,7 +95,7 @@ public record CodexList(List<Line> lines) implements CustomPacketPayload {
      * @param byKills players unlock normal mobs by kills
      */
     public static CodexList of(Codex codex, PlaceIndex places, ToIntFunction<CodexMob> levels, boolean byKills) {
-        return new CodexList(codex.entries().stream().map(mob -> line(mob, places, levels, byKills)).toList());
+        return new CodexList(codex.entries().stream().map(mob -> line(mob, places, levels, byKills)).toList(), Optional.empty());
     }
 
     /** The dimension is only sent for bosses, the screen sorts them by it. Without a file it is the one of the first place. */
@@ -73,6 +112,7 @@ public record CodexList(List<Line> lines) implements CustomPacketPayload {
     }
 
     private void write(RegistryFriendlyByteBuf to) {
+        List<Line> lines = this.lines.stream().filter(line -> !line.isHidden()).toList(), hidden = this.lines.stream().filter(Line::isHidden).toList();
         List<String> mods = lines.stream().map(Line::modName).distinct().toList();
         List<ResourceLocation> dimensions = lines.stream().flatMap(line -> line.dimension.stream()).distinct().toList();
         List<List<Integer>> steps = lines.stream().map(Line::steps).distinct().toList();
@@ -86,6 +126,7 @@ public record CodexList(List<Line> lines) implements CustomPacketPayload {
             if (line.boss) {
                 out.writeVarInt(line.dimension.map(dimensions::indexOf).orElse(-1) + 1);
                 out.writeVarInt(line.level);
+                out.writeByte((line.found ? 1 : 0) | line.clue.map(clue -> 2 | clue(clue) << 2).orElse(0));
             } else out.writeVarInt(steps.indexOf(line.steps));
             line.special.ifPresent(special -> {
                 out.writeVarInt(special.number);
@@ -101,6 +142,16 @@ public record CodexList(List<Line> lines) implements CustomPacketPayload {
                 out.writeFloat(model.rotation());
             });
         });
+        to.writeCollection(hidden, (out, line) -> out.writeByte(line.tier << 4 | clue(line.clue.orElseThrow())));
+        to.writeOptional(scanner, BossSteps.STREAM_CODEC);
+    }
+
+    private static int clue(Clue clue) {
+        return clue.least << 1 | (clue.inStructure ? 1 : 0);
+    }
+
+    private static Clue clue(int bits) {
+        return new Clue(bits >> 1 & 7, (bits & 1) != 0);
     }
 
     private static CodexList read(RegistryFriendlyByteBuf from) {
@@ -111,15 +162,19 @@ public record CodexList(List<Line> lines) implements CustomPacketPayload {
         for (int left = from.readVarInt(); left > 0; left--) {
             int id = from.readVarInt(), flags = from.readByte(), mod = from.readVarInt();
             boolean isBoss = (flags & 1) != 0;
-            int dimension = isBoss ? from.readVarInt() : 0, level = isBoss ? from.readVarInt() : 0;
+            int dimension = isBoss ? from.readVarInt() : 0, level = isBoss ? from.readVarInt() : 0, more = isBoss ? from.readByte() : 0;
             List<Integer> own = isBoss ? List.of() : steps.get(from.readVarInt());
             MobKind kind = MobKind.values()[flags >> 5 & 3];
             Optional<Special> special = kind == MobKind.SPECIAL ? Optional.of(new Special(from.readVarInt(), from.readResourceLocation(), from.readUtf(), from.readUtf(), from.readUtf())) : Optional.empty();
             Optional<Model> model = (flags & 128) != 0 ? Optional.of(new Model(from.readFloat(), List.of(from.readFloat(), from.readFloat()), from.readFloat())) : Optional.empty();
             BuiltInRegistries.ENTITY_TYPE.getHolder(id).ifPresent(type -> lines.add(new Line(type.value(), isBoss, (flags & 2) != 0, flags >> 2 & 7, level,
-                    kind, mods.get(mod), dimension == 0 ? Optional.empty() : Optional.of(dimensions.get(dimension - 1)), model, own, special)));
+                    kind, mods.get(mod), dimension == 0 ? Optional.empty() : Optional.of(dimensions.get(dimension - 1)), model, own, special, (more & 1) != 0, (more & 2) != 0 ? Optional.of(clue(more >> 2)) : Optional.empty(), 0)));
         }
-        return new CodexList(List.copyOf(lines));
+        for (int i = 0, count = from.readVarInt(); i < count; i++) {
+            int bits = from.readByte();
+            lines.add(Line.hidden(i, bits >> 4 & 7, clue(bits & 15)));
+        }
+        return new CodexList(List.copyOf(lines), from.readOptional(BossSteps.STREAM_CODEC));
     }
 
     @Override

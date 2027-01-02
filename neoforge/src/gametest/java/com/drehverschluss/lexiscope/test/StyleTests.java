@@ -184,6 +184,10 @@ final class StyleTests {
             read.on(BOX_FILL_SELECTED, PALE, BOX_CHECK_SELECTED);
             read.on(GRID_FILL, TEXT, GRID_TEXT);
             read.on(PROBLEM_FILL, TEXT, PROBLEM_TEXT, PROBLEM_ID);
+            for (StyleColor fill : List.of(BUTTON_FILL, BUTTON_HOVER_FILL)) read.on(fill, PALE, ROW_PIN);
+            read.on(SELECTED_FILL, PALE, ROW_PIN_SELECTED);
+            for (StyleColor fill : List.of(MAP_FILL, MAP_HOVER_FILL)) read.on(fill, TEXT, MAP_TEXT, MAP_PIN);
+            read.on(MAP_OFF_FILL, TEXT, MAP_OFF_TEXT);
             read.on(TAB_FILL, TEXT, TAB_TEXT);
             read.on(TAB_HOVER_FILL, TEXT, TAB_TEXT);
             read.on(TAB_SELECTED_FILL, TEXT, TAB_SELECTED_TEXT);

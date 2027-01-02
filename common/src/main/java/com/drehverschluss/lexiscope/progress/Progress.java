@@ -1,5 +1,7 @@
 package com.drehverschluss.lexiscope.progress;
 
+import com.drehverschluss.lexiscope.codex.BossSteps;
+import com.drehverschluss.lexiscope.codex.Sight;
 import com.drehverschluss.lexiscope.server.WorldFile;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -69,6 +71,40 @@ public final class Progress extends WorldFile {
         if (known(player, mob) > 0) return false;
         change(player, mob, one -> one.scanned = true);
         return true;
+    }
+
+    /** What a player may see of a boss. A victory shows everything, whatever was scanned. */
+    public Sight ofBoss(UUID player, ResourceLocation boss, BossSteps steps) {
+        Player own = players.get(player);
+        MobProgress progress = own == null ? null : own.mobs.get(boss);
+        if (progress == null) return Sight.NOTHING;
+        return progress.kills > 0 ? Sight.ALL : steps.sight(progress.structureTier, progress.dangerTier, progress.metWithScanner);
+    }
+
+    /** The best danger scanner that has reached this boss or its structure. */
+    public int dangerTier(UUID player, ResourceLocation boss) {
+        Player own = players.get(player);
+        MobProgress progress = own == null ? null : own.mobs.get(boss);
+        return progress == null ? 0 : progress.dangerTier;
+    }
+
+    /** @return false if nothing is new */
+    boolean raiseTiers(UUID player, ResourceLocation boss, int structure, int danger, boolean met) {
+        Player own = players.computeIfAbsent(player, key -> new Player());
+        if (!own.mobs.computeIfAbsent(boss, key -> new MobProgress()).raiseTiers(structure, danger, met)) return false;
+        setDirty();
+        return true;
+    }
+
+    /** @return all entries that had something from a scanner */
+    Set<ResourceLocation> forgetScanners(UUID player) {
+        Set<ResourceLocation> changed = new HashSet<>();
+        Player own = players.get(player);
+        if (own != null) own.mobs.forEach((mob, progress) -> {
+            if (progress.forgetScanners()) changed.add(mob);
+        });
+        if (!changed.isEmpty()) setDirty();
+        return changed;
     }
 
     void change(UUID player, ResourceLocation mob, Consumer<MobProgress> change) {

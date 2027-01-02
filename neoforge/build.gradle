@@ -4,7 +4,9 @@ plugins {
 }
 
 // The fixed tests: a mod of its own (lexiscope_tests) that is never part of the jar.
+// src/journeyscope only has the empty outside of the classes of Journeyscope that Lexiscope calls, for a computer without its jar (like the one of GitHub). Never part of the jar.
 sourceSets {
+    journeyscope
     gametest {
         compileClasspath += sourceSets.main.output
     }
@@ -13,6 +15,7 @@ sourceSets {
 neoForge {
     version = neo_version
     addModdingDependenciesTo(sourceSets.gametest)
+    addModdingDependenciesTo(sourceSets.journeyscope)
     // The access transformer of common also applies here
     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
     if (at.exists()) {
@@ -48,6 +51,7 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'lexiscope_tests'
             if (project.hasProperty('lexiscope.files')) systemProperty 'lexiscope.files', project.property('lexiscope.files')
             if (project.hasProperty('lexiscope.only')) systemProperty 'lexiscope.only', project.property('lexiscope.only')
+            if (project.hasProperty('lexiscope.noscanners')) systemProperty 'lexiscope.no_scanners', 'true'
             if (project.hasProperty('lexiscope.kills')) systemProperty 'lexiscope.kills', project.property('lexiscope.kills')
         }
 
@@ -125,6 +129,9 @@ configurations {
     gametestCompileOnly.extendsFrom compileOnly
 }
 
+// Journeyscope is in no repository for libraries: its project lies next to this one.
+def journeyscopeJar = rootProject.file("../Journeyscope/neoforge/build/libs/journeyscope-neoforge-${journeyscope_version}+${minecraft_version}.jar")
+
 dependencies {
     // Local test mods (git-ignored libs/test), only present in the dev runs
     localRuntime fileTree(dir: rootProject.file('libs/test'), include: '*.jar')
@@ -145,6 +152,7 @@ dependencies {
     compileOnly("dev.shadowsoffire:Apotheosis:${apotheosis_version}") { transitive = false }
     compileOnly("dev.shadowsoffire:ApothicAttributes:${apothic_attributes_version}") { transitive = false }
     compileOnly("dev.shadowsoffire:Placebo:${placebo_version}") { transitive = false }
+    compileOnly(journeyscopeJar.exists() ? files(journeyscopeJar) : sourceSets.journeyscope.output)
 }
 
 // Separate jar per loader: lexiscope-neoforge-<mod_version>+<minecraft_version>.jar

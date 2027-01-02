@@ -1,13 +1,14 @@
 package com.drehverschluss.lexiscope.network;
 
 import com.drehverschluss.lexiscope.Constants;
-import com.drehverschluss.lexiscope.codex.Steps;
+import com.drehverschluss.lexiscope.codex.Sight;
 import com.drehverschluss.lexiscope.data.MobEntry.Place;
 import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.places.Here;
 import com.drehverschluss.lexiscope.places.PlaceIndex;
 import com.drehverschluss.lexiscope.places.PlaceOrigin;
 import com.drehverschluss.lexiscope.progress.MobProgress;
+import com.drehverschluss.lexiscope.scan.ScannerMod;
 import com.drehverschluss.lexiscope.strength.Strength;
 import com.drehverschluss.lexiscope.strength.StrengthSource;
 import io.netty.buffer.ByteBuf;
@@ -27,9 +28,12 @@ import net.minecraft.resources.ResourceLocation;
  * @param here only if the strength depends on it
  * @param extras for an entry that stands for several mobs: what all of them have more than a normal mob
  * @param progress of the player who asks
- * @param open how many parts this player has unlocked, see {@link Steps}. The strength is missing if it is none
+ * @param sight what this player has unlocked. The strength is missing without its part
+ * @param hidesMorePlayers more players would change something, but the player has not unlocked what
+ * @param finds every structure of this mob the player has discovered. Empty without a map, or if the mob has no structure
  */
-public record MobDetails(int mob, Optional<Strength> strength, Optional<Here.View> here, List<StrengthSource.Extra> extras, Places places, MobProgress.View progress, int open) implements CustomPacketPayload {
+public record MobDetails(int mob, Optional<Strength> strength, Optional<Here.View> here, List<StrengthSource.Extra> extras, Places places, MobProgress.View progress, Sight sight, boolean hidesMorePlayers,
+                         Optional<List<ScannerMod.Find>> finds) implements CustomPacketPayload {
     public static final Type<MobDetails> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "details"));
     private static final StreamCodec<ByteBuf, StrengthSource.Extra> EXTRA = StreamCodec.composite(ByteBufCodecs.STRING_UTF8, StrengthSource.Extra::stat, ByteBufCodecs.BOOL, StrengthSource.Extra::isShare,
             Range.STREAM_CODEC, StrengthSource.Extra::amount, StrengthSource.Extra::new);
@@ -42,12 +46,15 @@ public record MobDetails(int mob, Optional<Strength> strength, Optional<Here.Vie
         to.writeCollection(extras, EXTRA);
         Places.STREAM_CODEC.encode(to, places);
         MobProgress.View.STREAM_CODEC.encode(to, progress);
-        to.writeVarInt(open);
+        Sight.STREAM_CODEC.encode(to, sight);
+        to.writeBoolean(hidesMorePlayers);
+        to.writeOptional(finds, (out, all) -> out.writeCollection(all, ScannerMod.Find.STREAM_CODEC));
     }
 
     private static MobDetails read(RegistryFriendlyByteBuf from) {
         return new MobDetails(from.readVarInt(), from.readOptional(in -> Strength.STREAM_CODEC.decode(from)), from.readOptional(in -> Here.View.STREAM_CODEC.decode(from)), from.readList(EXTRA),
-                Places.STREAM_CODEC.decode(from), MobProgress.View.STREAM_CODEC.decode(from), from.readVarInt());
+                Places.STREAM_CODEC.decode(from), MobProgress.View.STREAM_CODEC.decode(from), Sight.STREAM_CODEC.decode(from), from.readBoolean(),
+                from.readOptional(in -> List.copyOf(in.readList(ScannerMod.Find.STREAM_CODEC))));
     }
 
     /**

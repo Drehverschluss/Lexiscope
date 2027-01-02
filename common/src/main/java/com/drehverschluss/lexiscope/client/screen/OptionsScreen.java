@@ -58,6 +58,8 @@ public final class OptionsScreen extends Screen {
         }).bounds(left, top + 4 * ROW, COLUMN, 20).build());
         addRenderableWidget(CycleButton.onOffBuilder(config.autoScale()).withTooltip(on -> Tooltip.create(Component.translatable("lexiscope.options.auto_scale.hover")))
                 .create(left, top + 5 * ROW, COLUMN, 20, Component.translatable("lexiscope.options.auto_scale"), (button, on) -> config.setAutoScale(on)));
+        addRenderableWidget(CycleButton.onOffBuilder(config.unlockMessages()).withTooltip(on -> Tooltip.create(Component.translatable("lexiscope.options.unlock_messages.hover")))
+                .create(left, top + 6 * ROW, COLUMN, 20, Component.translatable("lexiscope.options.unlock_messages"), (button, on) -> config.setUnlockMessages(on)));
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(width / 2 - 75, height - 26, 150, 20).build());
         showNumbers();
     }

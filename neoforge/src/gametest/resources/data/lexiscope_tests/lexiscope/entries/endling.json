@@ -1,0 +1,4 @@
+{
+  "entity": "lexiscope_tests:endling",
+  "location": { "type": "structure", "id": "minecraft:end_city", "dimension": "minecraft:the_end" }
+}

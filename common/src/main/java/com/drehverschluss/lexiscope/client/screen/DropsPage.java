@@ -7,6 +7,9 @@ import com.drehverschluss.lexiscope.client.ScreenTexts;
 import com.drehverschluss.lexiscope.client.style.Style;
 import com.drehverschluss.lexiscope.client.style.StyleColor;
 import com.drehverschluss.lexiscope.client.ui.Canvas;
+import com.drehverschluss.lexiscope.codex.BossSteps;
+import com.drehverschluss.lexiscope.codex.BossSteps.Step;
+import com.drehverschluss.lexiscope.codex.Sight.Part;
 import com.drehverschluss.lexiscope.codex.Steps;
 import com.drehverschluss.lexiscope.drops.Drops;
 import com.drehverschluss.lexiscope.drops.LootOrigin;
@@ -62,6 +65,8 @@ final class DropsPage {
     private final int kills;
     private Optional<LootView> tables = Optional.empty();
     private boolean hasSwitch;
+    /** The player may not know how often and how much. */
+    private boolean isBlurred;
     /** Of all headings. */
     private Style.Letters letters;
 
@@ -76,10 +81,14 @@ final class DropsPage {
 
     /** @param isLate the server has not answered for a while, so say that it takes longer @return the place below the last line */
     int draw(int y, boolean isLate) {
+        letters = canvas.heading;
+        if (mob.isHidden()) return unscanned(y);
         Optional<MobDrops> known = ClientDrops.drops(mob.key(), host.showsTables());
         if (known.isEmpty()) return isLate ? canvas.paragraph(ScreenTexts.text("drops.reading"), body.x(), y, body.width(), canvas.text, StyleColor.PAGE_NOTE) : y;
         MobDrops drops = known.get();
         hasSwitch = host.mayShowTables();
+        if (mob.boss() && !drops.sight().has(Part.OWN_DROPS)) return unscanned(y);
+        isBlurred = !drops.sight().has(Part.CHANCES);
         if (host.showsTables()) tables = ClientDrops.tables(mob.key());
         // A row whose table is missing only says something to whoever looks at the tables.
         List<Integer> rows = IntStream.range(0, drops.rows().size()).filter(i -> drops.rows().get(i).kinds() > 0 || isHidden(drops, drops.rows().get(i)) || drops.rows().get(i).why().isPresent() || tables.isPresent()).boxed().toList();
@@ -107,13 +116,29 @@ final class DropsPage {
             if (tables.isEmpty()) y = also.isEmpty() ? y : icons(drops, also, y);
             else if (mob.boss() && (!also.isEmpty() || only.isEmpty())) y = also(drops, also, y, false);
         }
+        if (isBlurred) y = canvas.paragraph(chances(), body.x(), y, body.width(), canvas.text, StyleColor.PAGE_NOTE) + canvas.size(12);
         return (tables.isPresent() ? others(tables.get(), y) : y) - canvas.size(12);
+    }
+
+    /** What the player needs for anything here at all. */
+    private int unscanned(int y) {
+        y = title(ScreenTexts.text("drops.all"), y, true);
+        canvas.text(ScreenTexts.text("hidden.value"), body.x(), y, canvas.text, StyleColor.PAGE_FAINT);
+        return canvas.paragraph(scanner("drops", Step.DROPS), body.x(), y + canvas.lineHeight(canvas.text) + canvas.size(4), body.width(), canvas.text, StyleColor.PAGE_BODY);
+    }
+
+    private String scanner(String key, Step... needed) {
+        return ScreenTexts.scanner(mob, ClientCodex.scanner().orElse(BossSteps.USUAL), key, needed);
+    }
+
+    private String chances() {
+        return scanner("chances", Step.DROPS, Step.CHANCES);
     }
 
     /** Everything a normal mob drops itself. @param isAlone there is no other block that says where the player is */
     private int mobLines(MobDrops drops, List<Integer> lines, int y, boolean isAlone) {
         if (isAlone) y = here(drops, y);
-        if (drops.open() < Steps.OWN_DROPS) return hidden(Steps.OWN_DROPS, y) + canvas.size(12);
+        if (!drops.sight().has(Part.OWN_DROPS)) return hidden(Steps.OWN_DROPS, y) + canvas.size(12);
         if (mob.special().isPresent()) {
             String words = ScreenTexts.words(mob.special().get().drops());
             return canvas.paragraph(words.isEmpty() ? ScreenTexts.text("drops.special") : words, body.x(), y, body.width(), canvas.text, StyleColor.PAGE_BODY) + canvas.size(12);
@@ -139,7 +164,7 @@ final class DropsPage {
     }
 
     private static boolean isHidden(MobDrops drops, MobDrops.Row row) {
-        return drops.open() < row.part();
+        return !drops.sight().hasRow(row.part());
     }
 
     /** What the player has not unlocked yet. The server has not sent more than that there is something. */
@@ -271,7 +296,7 @@ final class DropsPage {
 
     /** Single items side by side below the model. */
     private ItemsPanel all(MobDrops drops, List<Integer> which, String key) {
-        return items(drops, which, "more/" + key, ScreenTexts.text("drops." + key), "", ScreenTexts.text("drops.sometimes"));
+        return items(drops, which, "more/" + key, ScreenTexts.text("drops." + key), "", isBlurred ? chances() : ScreenTexts.text("drops.sometimes"));
     }
 
     /** @param unknown in place of a chance */
@@ -293,15 +318,15 @@ final class DropsPage {
         boolean isElsewhere = line.why().filter(why -> why.kind().isPlace).isPresent();
         String variants = line.variants().stream().map(ScreenTexts::words).collect(Collectors.joining(", "));
         String note = !line.note().isEmpty() ? ScreenTexts.words(line.note()) : line.why().isPresent() ? ScreenTexts.why(line.why().get()) : !variants.isEmpty() ? ScreenTexts.text("drops.variants", variants)
-                : isWorn ? ScreenTexts.text("drops.equipment." + line.worn().key()) : line.chance().isEmpty() ? ScreenTexts.text("drops.sometimes") : "";
+                : isWorn ? ScreenTexts.text("drops.equipment." + line.worn().key()) : line.chance().isEmpty() && !isBlurred ? ScreenTexts.text("drops.sometimes") : "";
         // The own table already stands below the heading.
         boolean isOther = use.isPresent() && tables.get().lines().get(index) > 0;
         String source = isOther ? use.get().table().isEmpty() ? use.get().from() : use.get().table() : "";
         String key = "line/" + index, amount = line.max() > 1 ? "×" + (line.min() == line.max() ? line.min() : line.min() + "–" + line.max()) : "";
-        String value = isElsewhere ? ScreenTexts.text("drops.not_here") : line.chance().map(chance -> chance(isEach ? chance : Math.min(1, chance * count))).orElse("–");
+        String value = isBlurred ? ScreenTexts.text("hidden.value") : isElsewhere ? ScreenTexts.text("drops.not_here") : line.chance().map(chance -> chance(isEach ? chance : Math.min(1, chance * count))).orElse("–");
         boolean all = host.showsTables(), hasUses = mob.boss() ? line.only() : line.makes() > 0 || line.trims();
         Runnable click = use.isPresent() ? () -> host.toggle(table(key, use.get().table(), use.get().origin(), from(use.get())))
-                : count > 1 ? () -> host.toggle(items(drops, group, key, name, note.isEmpty() ? oneOf : oneOf + ", " + note, note))
+                : count > 1 ? () -> host.toggle(items(drops, group, key, name, note.isEmpty() ? oneOf : oneOf + ", " + note, isBlurred ? chances() : note))
                 : hasUses ? () -> host.toggle(new UsesPanel(key, line.item(), line.trims(), () -> ClientDrops.items(mob.key(), What.MADE, index, all))) : null;
         List<Component> hover = new ArrayList<>(line.why().map(DropsPage::names).orElse(List.of()));
         if (count > 1 && use.isEmpty()) hover.add(Component.translatable("lexiscope.screen.drops.row.hover"));
@@ -323,11 +348,12 @@ final class DropsPage {
         if (row.kinds() == 0) return null;
         String below = behind(row), note = note(row);
         boolean all = host.showsTables();
-        return new ItemsPanel("row/" + index, ScreenTexts.words(row.name()), below.isEmpty() || note.isEmpty() ? below + note : below + ", " + note, this::chance, ScreenTexts.text("drops.sometimes"),
+        return new ItemsPanel("row/" + index, ScreenTexts.words(row.name()), below.isEmpty() || note.isEmpty() ? below + note : below + ", " + note, this::chance, isBlurred ? chances() : ScreenTexts.text("drops.sometimes"),
                 () -> ClientDrops.items(mob.key(), What.ROW, index, all).map(items -> new ItemsPanel.Content(items.items(), items.filters())));
     }
 
     private String behind(MobDrops.Row row) {
+        if (isBlurred) return "";
         boolean isCertain = row.chance().isPresent() && row.chance().get() > 0.99999;
         return row.chance().map(chance -> isCertain ? value(row) : ScreenTexts.text("drops.per_kill_short", chance(chance))).orElse(row.why().isPresent() || row.pieces().isPresent() ? value(row) : "");
     }
@@ -336,14 +362,15 @@ final class DropsPage {
         return row.min() == row.max() ? String.valueOf(row.min()) : row.min() + "–" + row.max();
     }
 
-    private static String note(MobDrops.Row row) {
+    private String note(MobDrops.Row row) {
         if (row.why().isPresent()) return ScreenTexts.why(row.why().get());
         if (!row.note().isEmpty()) return ScreenTexts.words(row.note());
-        if (row.pieces().isPresent()) return row.pieces().get().most() > 0 ? ScreenTexts.text("drops.pool_most", row.pieces().get().most()) : "";
+        if (row.pieces().isPresent()) return row.pieces().get().most() > 0 && !isBlurred ? ScreenTexts.text("drops.pool_most", row.pieces().get().most()) : "";
         return row.kinds() > 1 ? ScreenTexts.text("drops.one_of", row.kinds()) : "";
     }
 
     private String value(MobDrops.Row row) {
+        if (isBlurred) return ScreenTexts.text("hidden.value");
         boolean isAway = row.why().isPresent();
         if (isAway) return row.why().get().kind().isPlace ? ScreenTexts.text("drops.not_here") : "–";
         if (row.pieces().isPresent()) return row.pieces().get().count() == 1 ? ScreenTexts.text("drops.pool_item") : ScreenTexts.text("drops.pool_items", row.pieces().get().count());
@@ -370,6 +397,7 @@ final class DropsPage {
     private List<Component> hover(MobDrops.Row row) {
         boolean isAway = row.why().isPresent(), isCertain = row.chance().isPresent() && row.chance().get() > 0.99999;
         List<Component> hover = new ArrayList<>(row.why().map(DropsPage::names).orElse(List.of()));
+        if (isBlurred) return new ArrayList<>(List.of(Component.literal(chances())));
         if (row.pieces().isPresent()) {
             hover.add(Component.translatable("lexiscope.screen.drops.pool.hover"));
             if (row.pieces().get().most() > 0) hover.add(Component.translatable("lexiscope.screen.drops.pool.most.hover" + (mob.boss() ? "" : ".mob"), row.pieces().get().most()));

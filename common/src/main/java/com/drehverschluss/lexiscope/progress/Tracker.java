@@ -220,6 +220,17 @@ public final class Tracker {
         if (progress.scanned(player, mob)) news.computeIfAbsent(player, key -> new HashSet<>()).add(mob);
     }
 
+    /** The same for a boss. @param structure and {@code danger}: the best scanners used on its structures, 0 without one. @param met a danger scanner has reached it somewhere else */
+    public void scanned(UUID player, ResourceLocation boss, int structure, int danger, boolean met) {
+        if (progress.raiseTiers(player, boss, structure, danger, met)) news.computeIfAbsent(player, key -> new HashSet<>()).add(boss);
+    }
+
+    /** Takes back everything that came from scanners. Kills stay. */
+    public void forgetScanners(UUID player) {
+        Set<ResourceLocation> changed = progress.forgetScanners(player);
+        if (!changed.isEmpty()) news.computeIfAbsent(player, key -> new HashSet<>()).addAll(changed);
+    }
+
     /** For operators who want to see what it looks like. */
     public void setKills(UUID player, ResourceLocation mob, int kills) {
         change(player, mob, one -> {

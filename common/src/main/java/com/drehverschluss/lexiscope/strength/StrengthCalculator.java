@@ -6,6 +6,7 @@ import com.drehverschluss.lexiscope.codex.CodexMob;
 import com.drehverschluss.lexiscope.data.AttackKind;
 import com.drehverschluss.lexiscope.data.MobEntry;
 import com.drehverschluss.lexiscope.data.Range;
+import com.drehverschluss.lexiscope.drops.Equipment;
 import com.drehverschluss.lexiscope.learn.Adjustment;
 import com.drehverschluss.lexiscope.places.Spot;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -35,7 +37,7 @@ import net.minecraft.world.entity.monster.Slime;
 
 /**
  * Creates a mob in memory, reads its values and throws it away. It never enters the world. What the game only rolls when a mob appears (size, health of horses,
- * weapons) is not in such a mob, those values come from the files as ranges.
+ * the sword of every tenth zombie) is not in such a mob, those values come from the files as ranges. A weapon all of them have counts.
  */
 public final class StrengthCalculator {
     private static final ResourceLocation ATTACK = BuiltInRegistries.ATTRIBUTE.getKey(Attributes.ATTACK_DAMAGE.value());
@@ -166,6 +168,10 @@ public final class StrengthCalculator {
             base.forEach((id, range) -> set(mob, id, isHigh ? range.max() : range.min()));
             entry.files().map(files -> files.entry().byDifficulty().get(spot.level().getDifficulty())).ifPresent(factors -> factors.forEach((id, factor) ->
                     BuiltInRegistries.ATTRIBUTE.getHolder(id).filter(mob.getAttributes()::hasAttribute).map(mob::getAttribute).ifPresent(own -> own.setBaseValue(own.getBaseValue() * factor))));
+            // A number in a file is the whole damage, with the weapon.
+            Optional<Equipment.Weapon> weapon = base.containsKey(ATTACK) || !hits.isEmpty() ? Optional.empty() : Equipment.weapon(mob);
+            weapon.ifPresent(one -> (isHigh ? one.most() : one.least()).forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) ->
+                    Optional.ofNullable(mob.getAttribute(attribute)).ifPresent(own -> own.addOrUpdateTransientModifier(modifier))));
             Attack attack = new Attack(kinds, hits, base.get(ATTACK), isHigh);
 
             Map<String, Added> parts = new LinkedHashMap<>();
@@ -181,7 +187,7 @@ public final class StrengthCalculator {
             Optional<Range> levels = StrengthSources.levels(mob, spot, player);
             int level = levels.map(range -> (int) Math.round(isHigh ? range.max() : range.min())).orElse(0);
             StrengthSource.Situation now = new StrengthSource.Situation(entry, spot, levels, level, isHigh, player);
-            boolean varies = levels.isPresent() && !levels.get().isFixed();
+            boolean varies = levels.isPresent() && !levels.get().isFixed() || weapon.filter(one -> one.least() != one.most()).isPresent();
             Set<StrengthSource.Note> notes = new LinkedHashSet<>();
             for (StrengthSource source : sources) {
                 if (!StrengthSources.all().contains(source)) continue; // has just failed

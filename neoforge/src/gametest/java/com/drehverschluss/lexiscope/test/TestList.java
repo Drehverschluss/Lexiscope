@@ -117,6 +117,8 @@ public final class TestList {
         EquipmentTests.register();
         CompatTests.register();
         LootTests.register();
+        ScanTests.register();
+        JourneyscopeTests.register();
         return TESTS;
     }
 
