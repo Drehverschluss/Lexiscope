@@ -119,6 +119,7 @@ public final class TestList {
         LootTests.register();
         ScanTests.register();
         JourneyscopeTests.register();
+        QuestTests.register();
         return TESTS;
     }
 

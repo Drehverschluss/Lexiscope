@@ -6,6 +6,7 @@ import com.drehverschluss.lexiscope.network.KillCounts;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.network.MobRequest;
 import com.drehverschluss.lexiscope.network.Unlocked;
+import com.drehverschluss.lexiscope.quests.Quests;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,6 +37,7 @@ public final class ClientCodex {
     private static List<CodexList.Line> lines = List.of();
     private static Optional<BossSteps> scanner = Optional.empty();
     private static boolean scans;
+    private static Map<Integer, Quests.Count> hiddenQuests = Map.of();
     /** Shows a message, that is only possible with client classes. */
     private static Consumer<Unlocked> onUnlocked = unlocked -> {};
     /** The keys are the numbers of the entries, see {@link CodexList.Line#key}. */
@@ -62,6 +64,8 @@ public final class ClientCodex {
         lines = List.of();
         scanner = Optional.empty();
         scans = false;
+        hiddenQuests = Map.of();
+        ClientQuests.left();
         KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
@@ -74,6 +78,7 @@ public final class ClientCodex {
         lines = list.lines();
         scanner = list.scanner();
         scans = list.scans();
+        hiddenQuests = list.hiddenQuests();
         KILLS.clear();
         DETAILS.clear();
         ASKED.clear();
@@ -113,6 +118,11 @@ public final class ClientCodex {
     /** Does a danger scanner count like the first kill of a normal mob. */
     public static boolean scans() {
         return scans;
+    }
+
+    /** The quests of the bosses of this tier the player has not found yet. */
+    public static Quests.Count hiddenQuests(int tier) {
+        return hiddenQuests.getOrDefault(tier, Quests.Count.NONE);
     }
 
     /** How often the own player has defeated this mob. For a boss that is a victory, also if somebody else had the last hit. */

@@ -14,12 +14,17 @@ import com.drehverschluss.lexiscope.places.PlaceIndex;
 import com.drehverschluss.lexiscope.platform.Services;
 import com.drehverschluss.lexiscope.progress.Progress;
 import com.drehverschluss.lexiscope.progress.Tracker;
+import com.drehverschluss.lexiscope.quests.QuestBook;
+import com.drehverschluss.lexiscope.quests.QuestBook.Entry;
+import com.drehverschluss.lexiscope.quests.Quests;
+import com.drehverschluss.lexiscope.quests.ServerQuests;
 import com.drehverschluss.lexiscope.scan.ScannerMod;
 import com.drehverschluss.lexiscope.scan.Scanners;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -82,8 +87,8 @@ final class Unlocking {
         private Told told;
     }
 
-    /** What the last list was made of. @param bosses for each one what of it is in the list */
-    private record Told(boolean all, Map<ResourceLocation, Integer> bosses) {}
+    /** What the last list was made of. @param bosses for each one what of it is in the list @param quests as in the list */
+    private record Told(boolean all, Map<ResourceLocation, Integer> bosses, Map<Integer, Quests.Count> quests) {}
 
     private static final int NAMED = 1, WITH_LEVEL = 2, FOUND = 4;
 
@@ -237,7 +242,7 @@ final class Unlocking {
         // In an order that only depends on what is sent anyway.
         hidden.sort(Comparator.comparingInt(Line::tier).thenComparing(line -> line.clue().orElseThrow().inStructure()).thenComparing(line -> line.clue().orElseThrow().least()));
         for (int i = 0; i < hidden.size(); i++) lines.add(Line.hidden(i, hidden.get(i).tier(), hidden.get(i).clue().orElseThrow()));
-        return new CodexList(List.copyOf(lines), now.all || !byScanner ? Optional.empty() : Optional.of(StepFiles.ofBosses()), full.scans());
+        return new CodexList(List.copyOf(lines), now.all || !byScanner ? Optional.empty() : Optional.of(StepFiles.ofBosses()), full.scans(), now.quests);
     }
 
     /** Is there anything in the list of this player that was not in the last one. */
@@ -258,7 +263,29 @@ final class Unlocking {
             bosses.put(id, parts);
         }
         // Whoever sees everything of an open server gets the same list as everybody else.
-        return new Told(all && byScanner, bosses);
+        return new Told(all && byScanner, bosses, byScanner && !all ? hiddenQuests(player, bosses) : Map.of());
+    }
+
+    /** Only how many there are and how many are done. One that also belongs to a boss the player knows is already counted on the client. */
+    private Map<Integer, Quests.Count> hiddenQuests(ServerPlayer player, Map<ResourceLocation, Integer> bosses) {
+        QuestBook book = ServerQuests.book(server, player).orElse(null);
+        if (book == null) return Map.of();
+        Map<Integer, List<Entry>> hidden = new HashMap<>();
+        Map<Integer, Set<String>> known = new HashMap<>();
+        bosses.forEach((id, parts) -> {
+            CodexMob boss = codex.get().get(id).orElseThrow();
+            if (boss.tier() == 0) return;
+            List<Entry> quests = Quests.of(book, boss.type(), boss.files().flatMap(files -> files.entry().quests()).orElse(List.of()));
+            if ((parts & NAMED) == 0) hidden.computeIfAbsent(boss.tier(), tier -> new ArrayList<>()).addAll(quests);
+            else quests.forEach(quest -> known.computeIfAbsent(boss.tier(), tier -> new HashSet<>()).add(quest.id()));
+        });
+        Map<Integer, Quests.Count> counts = new HashMap<>();
+        hidden.forEach((tier, quests) -> {
+            quests.removeIf(quest -> known.getOrDefault(tier, Set.of()).contains(quest.id()));
+            Quests.Count count = Quests.count(quests);
+            if (count.all() > 0) counts.put(tier, count);
+        });
+        return Map.copyOf(counts);
     }
 
     // ------------------------------------------------------------ scanning

@@ -90,7 +90,7 @@ final class ScanTests {
     }
 
     /** What the mod with the scanners would do. */
-    private static final class Fake implements ScannerMod {
+    static final class Fake implements ScannerMod {
         private final Listener listener = CodexServer.SCANNERS;
         private final Map<UUID, Map<ResourceLocation, Tiers>> tiers = new HashMap<>();
         private final List<Find> finds = new ArrayList<>();
@@ -98,7 +98,7 @@ final class ScanTests {
         private int danger, reach = 20, underground = 3;
         private final Set<ResourceLocation> secret = new HashSet<>();
 
-        private void scan(ServerPlayer player, ResourceLocation structure, int tier, int danger) {
+        void scan(ServerPlayer player, ResourceLocation structure, int tier, int danger) {
             tiers.computeIfAbsent(player.getUUID(), key -> new HashMap<>()).merge(structure, new Tiers(tier, danger), (a, b) -> new Tiers(Math.max(a.structure(), b.structure()), Math.max(a.danger(), b.danger())));
             listener.raised(player);
         }
@@ -139,7 +139,7 @@ final class ScanTests {
         }
     }
 
-    private record Run(GameTestHelper helper, CodexServer server, Fake mod, Vec3 place) {
+    record Run(GameTestHelper helper, CodexServer server, Fake mod, Vec3 place) {
         private CodexMob mob(String id) {
             return TestList.mob(server.codex(), id);
         }
@@ -165,7 +165,7 @@ final class ScanTests {
 
     private static final String S1 = "name strength", S2 = S1 + " more_players fight", S3 = S2 + " drops", S4 = S3 + " chances";
 
-    private static void with(GameTestHelper helper, Consumer<Run> test) {
+    static void with(GameTestHelper helper, Consumer<Run> test) {
         CodexServer server = TestList.server(helper);
         server.drops().finish();
         Fake mod = new Fake();

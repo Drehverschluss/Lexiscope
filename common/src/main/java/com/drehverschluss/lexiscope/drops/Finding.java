@@ -38,7 +38,11 @@ public record Finding(Optional<ResourceLocation> mob, Kind kind, String what, St
         /** The tier in the file is another one than the tag gives. */
         TIER_CONFLICT,
         /** So much health that it may be a boss nobody has recognized. */
-        POSSIBLE_BOSS;
+        POSSIBLE_BOSS,
+        /** The book has no quest for this boss. Only looked at if there is a book. */
+        NO_QUEST,
+        /** A file names a quest the book does not have. */
+        MISSING_QUEST;
 
         /** As in the field {@code accepted} of a file. */
         public String code() {

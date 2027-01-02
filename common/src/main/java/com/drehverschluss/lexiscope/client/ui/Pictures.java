@@ -7,6 +7,8 @@ import java.util.List;
 public enum Pictures {
     /** A place on a map. */
     PIN(List.of(" ##### ", "#######", "### ###", "### ###", "#######", " ##### ", "  ###  ", "  ###  ", "   #   ")),
+    /** To the next one. */
+    NEXT(List.of("#   ", "##  ", "### ", "####", "### ", "##  ", "#   ")),
     /** Somebody nobody knows yet. */
     QUESTION(List.of("  #####  ", " ####### ", "#########", "#### ####", "###   ###", "     ####", "    #### ", "   ####  ", "   ###   ", "    #    ", "         ", "         ", "   ###   ", "   ###   ", "   ###   "));
 

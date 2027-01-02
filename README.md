@@ -10,7 +10,7 @@
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue">
 </p>
 
-> **Work in progress.** Everything for the mobs of Minecraft itself is done: lists, a model, strength, location, drops and your own progress. Mobs of other mods show up as well, with the right strength and the loot of the mods named below. With Journeyscope there is a button to the map, and players can unlock bosses with its scanners. With Gearscope both screens share one style. Everything marked as *planned* below describes where I am taking it, not what it does today.
+> **Work in progress.** Everything for the mobs of Minecraft itself is done: lists, a model, strength, location, drops and your own progress. Mobs of other mods show up as well, with the right strength and the loot of the mods named below. With Journeyscope there is a button to the map, and players can unlock bosses with its scanners. With Gearscope both screens share one style. With FTB Quests every boss shows its quest. Everything marked as *planned* below describes where I am taking it, not what it does today.
 
 Lexiscope is a NeoForge mod for Minecraft 1.21.1 (Java 21). The goal: an in-game codex for every boss and mob. One screen shows how strong they are, where to find them, what they drop and how far you have come, and modded mobs show up on their own.
 
@@ -58,6 +58,7 @@ Press **N** or click the bookmark at the left edge of the inventory to open the 
 - **Drops of a boss:** first what you only get from this boss, with its chance and how many items you can make of it. Blocks that turn into ingots and back count as well. A click shows these items. A pack can add lines like "Upgrade crystal" with a chance for the whole group, then a click shows all items that can come, with filters. Everyday drops come last. Every item has its real hover text from the game.
 - **Equipment:** marked as such. Everything a zombie may wear is one line, "Armor, 20 items", and a click shows all of it. Heads that only drop if a charged creeper kills the mob are there as well.
 - **Map:** with Journeyscope, a pin in the list marks every boss whose structure you have found, and "Show on map" on the page of a boss or mob opens the map right there. With several structures the nearest one you have not marked as done comes first, and every click shows the next one. Esc on the map leads back to the same page. If you have only found it in another dimension, the button says where to travel.
+- **Quest:** with FTB Quests, a third tab shows the quest about a boss or mob: its chapter, whether it is open, locked, done or has a reward waiting, its tasks with the progress of your team, and its rewards with their icons. The button opens exactly this quest in the quest book, and Esc leads back to the same page. Rewards are only claimed there. If several quests ask for the same mob, "Quest 1 of 3" shows the next one with every click. Bosses with a tier also say how many quests of their tier are done. An orange dot on the tab means that a reward is waiting.
 - **Loot tables:** operators and players in creative mode get a small button with a chest. It shows which loot table everything comes from, with ids, weights, chances and mistakes. A click on an id copies it. The server never sends this to anybody else.
 - **Your progress:** kills, deaths and how much health the boss had left in your best attempt.
 - **Four styles:** Original (wood, leather and parchment), Hudscope (dark stone and copper), Vanilla (gray like the containers of Minecraft) and Ashen (inspired by the resource pack Ashen 16x). They only change the picture and the colors, everything stays at its place. The small button with the palette next to the model opens the settings with the choice, a right click on it takes the next one. Resource packs can add more. With Gearscope its style counts for both, and a change there is valid here at once.
@@ -70,7 +71,7 @@ Commands for operators (permission level 2):
 |---|---|
 | `/lexiscope list [bosses\|mobs]` | How many there are and the list. A long list also goes into a file with all values in the folder `lexiscope/` of the game or server directory |
 | `/lexiscope info <mob>` | Boss or group and how Lexiscope found out, tier, mod, values and where they come from, where to find it and your own progress |
-| `/lexiscope check` | Looks for mistakes in the drops of all bosses at once: missing, broken or empty loot tables, items and tags, bosses without a table, broken files, loot modifiers for tables that don't exist, and mobs with so much health that they may be bosses. The chat shows how many of each, the file `lexiscope/check.txt` names them |
+| `/lexiscope check` | Looks for mistakes in the drops of all bosses at once: missing, broken or empty loot tables, items and tags, bosses without a table, broken files, loot modifiers for tables that don't exist, and mobs with so much health that they may be bosses. With FTB Quests also bosses without a quest and quests that are not in the book. The chat shows how many of each, the file `lexiscope/check.txt` names them |
 | `/lexiscope progress reset <player> [mob]` | Sets the progress of a player back to zero, for one mob or for everything |
 | `/lexiscope progress set <player> <mob> <kills>` | Sets the counter of a mob or special entry, to see what players see after so many kills |
 | `/lexiscope unlocking` | Shows whether bosses and mobs are open or have to be unlocked |
@@ -97,7 +98,7 @@ This needs Journeyscope 0.3.0 or newer with its scanners turned on, and `unlocki
 
 | What you use | What it shows |
 |---|---|
-| Structure scanner, any tier, on a structure of the boss | Name, picture, mod, structure and the button to the map |
+| Structure scanner, any tier, on a structure of the boss | Name, picture, mod, structure, the button to the map and the quest |
 | Danger Scanner 1 | Level, health, armor, attack |
 | Danger Scanner 2 | How to fight it, and what more players change |
 | Danger Scanner 3 | Everything it drops, with "???" instead of chances and amounts |
@@ -112,7 +113,7 @@ This needs Journeyscope 0.3.0 or newer with its scanners turned on, and `unlocki
 
 A short line above the hotbar tells you when you have unlocked something. Every player can turn it off.
 
-<!-- Later: structures as a third section, quests. Will be described once they are settled. -->
+<!-- Later: structures as a third section. Will be described once they are settled. -->
 
 ## Configuration
 
@@ -205,7 +206,7 @@ This one puts a boss into a structure and names two items that only its code giv
 }
 ```
 
-The field `quests` is already read and checked, but nothing uses it yet (*planned*). Boss files of Boss Checklist Additions work without changes in the new folder.
+`quests` is only needed for the few quests Lexiscope can't find by itself, see [Quests](#quests). Boss files of Boss Checklist Additions work without changes in the new folder.
 
 Tags look like all tags of the game, for example `data/lexiscope/tags/entity_type/tier_3.json`:
 
@@ -358,6 +359,7 @@ All of them are optional. If one is missing or its version doesn't fit, only thi
 | Advanced Loot Info | 3.1.0 | JEI also names the bosses that get an item from the files of a data pack |
 | Journeyscope | 0.3.0 | The button to the map, and unlocking bosses and mobs with its scanners |
 | Gearscope | 0.7.0 | A button in its window opens Lexiscope, Esc leads back. Its style and its "Fit to Window" count for both, and nothing jumps in between |
+| FTB Quests | 2101.1.42 | The tab with the quest of a boss or mob, and a button that opens it in the quest book |
 | JEI | 19.76 | A click on an item opens its recipes, and the keys of JEI work on it. Esc leads back to the same place. Its lists stay off the bookmark at the inventory |
 | EMI, REI | 1.1.24, 16.0.799 | Their lists stay off the bookmark as well |
 
@@ -366,6 +368,20 @@ Elites, Invaders, Brutal Bosses and Renegades have special entries that only sho
 Lexiscope has files with the place, the way to summon or wake them, and short tips for the bosses of these mods: L_Ender's Cataclysm, Mowzie's Mobs, Bosses of Mass Destruction, Alex's Mobs, Remnant Bosses, Loot & Explore, Deeper and Darker, and Friends & Foes. They have no tier, because that is up to your pack. A data pack always wins over them.
 
 With Apothic Attributes, about five of a hundred hits of a mob are critical. Lexiscope shows the damage without that.
+
+### Quests
+
+With FTB Quests you have nothing to set up: a quest with a kill task for exactly this boss or mob belongs to it. Tasks for a whole entity tag, like "any tier 1 boss", don't count. For a quest that asks for something else, for example to pass a trial of the boss, put its id into the file of the mob:
+
+```json
+{ "entity": "mowziesmobs:sculptor", "quests": ["05E56AB034E9FAA1"] }
+```
+
+- If the quest book has one of these ids, only they count for this mob. To see the id of a quest, hold Ctrl and Shift over it in the quest book.
+- With several quests, an open one that can't be repeated comes first, otherwise the first one of the book.
+- Hidden quests only show once the quest book shows them, and until then they don't count in "1 of 7 quests done" either. If the book keeps tasks and rewards secret until a quest can start, Lexiscope does as well.
+- Changes in the quest book are there right away, also while the screen is open. Without FTB Quests, on a server without it, with an empty book, and while the book is locked or its window is turned off, there is no tab.
+- While bosses have to be found with scanners, the page of an unknown boss says what is missing instead of its quest, and nothing gives away which boss it is.
 
 ### For other mods
 

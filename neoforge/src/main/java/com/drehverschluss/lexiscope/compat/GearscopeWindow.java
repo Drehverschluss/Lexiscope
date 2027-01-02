@@ -4,6 +4,7 @@ import com.drehverschluss.gearscope.client.GearscopeClientConfig;
 import com.drehverschluss.gearscope.client.GearscopeModButtons;
 import com.drehverschluss.gearscope.client.GearscopeScreen;
 import com.drehverschluss.gearscope.client.style.GearscopeStyles;
+import com.drehverschluss.gearscope.network.OpenGearscopePayload;
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.client.Keys;
 import com.drehverschluss.lexiscope.client.Partner;
@@ -15,6 +16,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Gearscope, tested with 0.7.0: its style and its GUI scale count for both, and Lexiscope has a button in its window. Only on the client. */
 final class GearscopeWindow implements Partner.Window {
@@ -28,6 +30,7 @@ final class GearscopeWindow implements Partner.Window {
         GearscopeScreen.class.getMethod("openChildScreen", Screen.class);
         GearscopeStyles.class.getMethod("active").getReturnType().getMethod("id");
         GearscopeClientConfig.AUTO_SCALE.getDefault();
+        new OpenGearscopePayload();
         GearscopeModButtons.register(new Button());
     }
 
@@ -45,6 +48,13 @@ final class GearscopeWindow implements Partner.Window {
     @Override
     public boolean autoScale() {
         return GearscopeClientConfig.AUTO_SCALE.get();
+    }
+
+    @Override
+    public boolean openAgain(Screen gone) {
+        if (!(gone instanceof GearscopeScreen)) return false;
+        PacketDistributor.sendToServer(new OpenGearscopePayload());
+        return true;
     }
 
     private static final class Button implements GearscopeModButtons.ModButton {

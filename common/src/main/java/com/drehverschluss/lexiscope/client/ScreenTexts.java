@@ -69,6 +69,14 @@ public final class ScreenTexts {
         return clue.least() > 1 ? hint + " " + text("scanner.below_ground") : hint;
     }
 
+    /** What to do to see at all which boss it is. */
+    public static String appearsHint(Line boss, BossSteps steps) {
+        CodexList.Clue clue = boss.clue().orElse(new CodexList.Clue(1, true));
+        int tier = clue.inStructure() ? steps.of(BossSteps.Step.APPEARS) : clue.least();
+        if (!clue.inStructure() && tier == 0) return text("scanner.none");
+        return text((clue.inStructure() ? "scanner.structure" : "scanner.meet") + (tier > 1 ? ".tier" : ""), tier);
+    }
+
     /** How many kills show something about a normal mob, "after 20 kills". @param scans a danger scanner counts like the first one */
     public static String afterKills(int need, boolean scans) {
         return need == 1 ? text(scans ? "after_kill_or_scan" : "after_kill") : text("after_kills", need);
@@ -156,6 +164,14 @@ public final class ScreenTexts {
         return range(range.max() < 20 ? range : range.map(Math::round), locale);
     }
 
+    /** "45 s", "12 min", "3 h", "2 days". Rounded up, so that it is never over too early. */
+    public static String duration(long seconds) {
+        if (seconds < 60) return text("time.seconds", seconds);
+        if (seconds < 3600) return text("time.minutes", (seconds + 59) / 60);
+        long hours = (seconds + 3599) / 3600;
+        return hours < 48 ? text("time.hours", hours) : text("time.days", (hours + 23) / 24);
+    }
+
     /** {@code de_de} of the game is {@code de-DE} of Java. */
     public static Locale locale(String language) {
         return Locale.forLanguageTag(language.replace('_', '-'));
@@ -225,6 +241,12 @@ public final class ScreenTexts {
     public static String plain(Component text) {
         return text.getString().codePoints().filter(Character::isBmpCodePoint).filter(one -> Character.getType(one) != Character.PRIVATE_USE)
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString().strip();
+    }
+
+    /** A name somebody else has written: without colors and breaks, whatever is in it. Never empty. */
+    public static String oneLine(Component text) {
+        String plain = ChatFormatting.stripFormatting(plain(text)).replaceAll("\\s+", " ").strip();
+        return plain.isEmpty() ? "–" : plain;
     }
 
     // ------------------------------------------------------------ strength

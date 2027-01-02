@@ -55,6 +55,8 @@
 - Journeyscope: a button on the page of a boss or mob opens the map at its structure, a pin in the list marks bosses whose structure you have found. Several structures come one after the other, the nearest one that is not done first.
 - Optional, with the scanners of Journeyscope: bosses start as "????????", and structure and danger scanners show more and more about them, everybody alone. Off by default, in the server config or with `/lexiscope unlocking bosses`. A victory shows everything, and data packs can change which tier shows what.
 - Gearscope: Lexiscope has a button in its window, Esc leads back to it. Its style and its setting for the GUI scale count for both, also if they change while Lexiscope is open, and the two windows lie on exactly the same pixels.
+- FTB Quests: a tab with the quest of a boss or mob, found by its kill task or by `quests` in the file of the mob. It shows the state, the tasks with the progress of your team, the rewards and how many quests of the tier are done, and a button opens exactly this quest in the quest book. Rewards are only claimed there, a dot on the tab says that one is waiting. Hidden quests stay hidden.
+- `/lexiscope check` also names bosses without a quest and quests in files that are not in the quest book.
 - For other mods: small buttons next to the model, and a way to open the page of a mob that never tells anything about hidden bosses.
 - With these scanners, a mob in range of a danger scanner counts like the first kill where normal mobs are unlocked by kills.
 - A short line above the hotbar when something was unlocked. Every player can turn it off.

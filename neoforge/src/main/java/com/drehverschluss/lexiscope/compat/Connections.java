@@ -2,9 +2,12 @@ package com.drehverschluss.lexiscope.compat;
 
 import com.drehverschluss.lexiscope.Constants;
 import com.drehverschluss.lexiscope.drops.DropSources;
+import com.drehverschluss.lexiscope.client.ClientQuests;
 import com.drehverschluss.lexiscope.client.MapViewer;
 import com.drehverschluss.lexiscope.client.Partner;
+import com.drehverschluss.lexiscope.client.QuestViewer;
 import com.drehverschluss.lexiscope.platform.Services;
+import com.drehverschluss.lexiscope.quests.ServerQuests;
 import com.drehverschluss.lexiscope.scan.Scanners;
 import com.drehverschluss.lexiscope.server.CodexServer;
 import com.drehverschluss.lexiscope.strength.BossHealthRule;
@@ -46,16 +49,26 @@ public final class Connections {
 
         // Older ones only have the map, and nothing other mods could ask.
         connect("journeyscope", "0.3.0", () -> Scanners.set(new JourneyscopeScanners(CodexServer.SCANNERS)));
+        connect("ftbquests", () -> ServerQuests.set(new FtbQuestsServer()));
     }
 
     /** What needs classes of the client, called from there. */
     public static void connectClient() {
         connect("journeyscope", "0.3.0", () -> MapViewer.set(new JourneyscopeMap()));
+        connect("ftbquests", () -> ClientQuests.set(quests()));
     }
 
     /** What has to wait until all mods are loaded: the button in Gearscope comes behind its own ones. */
     public static void connectWindows() {
         connect("gearscope", "0.7.0", () -> Partner.set(gearscope()));
+    }
+
+    private static QuestViewer quests() {
+        try {
+            return new FtbQuestsViewer();
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Partner.Window gearscope() {

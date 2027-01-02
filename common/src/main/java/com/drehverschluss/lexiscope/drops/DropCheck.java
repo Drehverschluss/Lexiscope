@@ -12,6 +12,9 @@ import com.drehverschluss.lexiscope.data.Range;
 import com.drehverschluss.lexiscope.data.RuleFiles;
 import com.drehverschluss.lexiscope.data.StepFiles;
 import com.drehverschluss.lexiscope.network.MobDrops;
+import com.drehverschluss.lexiscope.quests.QuestBook;
+import com.drehverschluss.lexiscope.quests.Quests;
+import com.drehverschluss.lexiscope.quests.ServerQuests;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -30,7 +33,7 @@ import net.minecraft.util.ExtraCodecs.TagOrElementLocation;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
-/** Looks at the drops of all bosses at once and at every file about drops. Only reads, and nothing is rolled. */
+/** Looks at the drops and quests of all bosses at once and at every file about drops. Only reads, and nothing is rolled. */
 public final class DropCheck {
     /** A normal mob of the game has at most 100, a boss at least 80. */
     private static final double MUCH_HEALTH = 150;
@@ -52,6 +55,7 @@ public final class DropCheck {
         DropCheck check = new DropCheck(server, codex, book);
         codex.mobs().stream().filter(CodexMob::isBoss).forEach(check::boss);
         codex.mobs().stream().filter(mob -> !mob.isBoss() && mob.foundBy() != FoundBy.NOT_BOSS_TAG).forEach(check::health);
+        ServerQuests.book(server, null).ifPresent(check::quests);
         check.files();
         return List.copyOf(check.found);
     }
@@ -98,6 +102,17 @@ public final class DropCheck {
         if (DropBook.isOutOfReach(mob)) DropFiles.current().sources().stream().filter(source -> source.content().entities().stream().anyMatch(one -> MobTags.fits(mob.type(), one)))
                 .forEach(source -> add(boss, Finding.Kind.IGNORED_SOURCE, source.content().table().toString(), "", source.file().toString()));
         if (drops.rows().size() > MobDrops.MOST_ROWS) add(boss, Finding.Kind.TOO_MANY_ROWS, String.valueOf(drops.rows().size()), String.valueOf(MobDrops.MOST_ROWS), "");
+    }
+
+    // ------------------------------------------------------------ quests
+
+    private void quests(QuestBook book) {
+        for (CodexMob mob : codex.mobs()) {
+            List<String> named = mob.files().flatMap(files -> files.entry().quests()).orElse(List.of()), missing = named.stream().filter(id -> book.byId(id).isEmpty()).toList();
+            missing.forEach(id -> add(Optional.of(mob), Finding.Kind.MISSING_QUEST, id, "", mob.files().map(DropCheck::names).orElse("")));
+            // A wrong id already says what is wrong.
+            if (mob.isBoss() && missing.isEmpty() && Quests.of(book, mob.type(), named).isEmpty()) add(Optional.of(mob), Finding.Kind.NO_QUEST, mob.id().toString(), "", "");
+        }
     }
 
     private static String names(EntryFiles.Merged files) {

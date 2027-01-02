@@ -3,6 +3,7 @@ package com.drehverschluss.lexiscope.client;
 import com.drehverschluss.lexiscope.Constants;
 import java.util.function.Function;
 import javax.annotation.Nullable;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -16,6 +17,15 @@ public final class Partner {
 
         /** Is the GUI scale lowered if the window is too small. */
         boolean autoScale();
+
+        /**
+         * Another mod has closed the container below this screen in the meantime, so its window has to be opened anew, as with its key.
+         *
+         * @return false if that is not one of its windows. Otherwise the window comes a moment later, when the server has opened it
+         */
+        default boolean openAgain(Screen gone) {
+            return false;
+        }
     }
 
     @Nullable
@@ -42,6 +52,11 @@ public final class Partner {
         return ask(Window::autoScale);
     }
 
+    /** @return true if the window comes back in a moment */
+    public static boolean openAgain(Screen gone) {
+        return Boolean.TRUE.equals(ask(one -> one.openAgain(gone)));
+    }
+
     @Nullable
     private static <T> T ask(Function<Window, T> question) {
         if (window == null) return null;
@@ -49,7 +64,7 @@ public final class Partner {
             return question.apply(window);
         } catch (RuntimeException | LinkageError e) {
             window = null;
-            Constants.LOG.error("Lexiscope: another mod throws an error when it is asked for its style. Until the next start the own settings count", e);
+            Constants.LOG.error("Lexiscope: another mod throws an error when it is asked for its style or its window. Until the next start the own settings count", e);
             return null;
         }
     }

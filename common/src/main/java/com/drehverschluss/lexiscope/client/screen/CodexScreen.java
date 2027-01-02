@@ -5,6 +5,7 @@ import com.drehverschluss.lexiscope.api.LexiscopeModButtons;
 import com.drehverschluss.lexiscope.api.LexiscopeModButtons.ModButton;
 import com.drehverschluss.lexiscope.client.ClientCodex;
 import com.drehverschluss.lexiscope.client.ClientDrops;
+import com.drehverschluss.lexiscope.client.ClientQuests;
 import com.drehverschluss.lexiscope.client.DimensionIcons;
 import com.drehverschluss.lexiscope.client.EntryList;
 import com.drehverschluss.lexiscope.client.EntryNames;
@@ -14,6 +15,8 @@ import com.drehverschluss.lexiscope.client.ItemNames;
 import com.drehverschluss.lexiscope.client.Keys;
 import com.drehverschluss.lexiscope.client.MapStops;
 import com.drehverschluss.lexiscope.client.MapViewer;
+import com.drehverschluss.lexiscope.client.Partner;
+import com.drehverschluss.lexiscope.client.QuestViewer;
 import com.drehverschluss.lexiscope.client.RecipeViewer;
 import com.drehverschluss.lexiscope.client.ScreenMemory;
 import com.drehverschluss.lexiscope.client.ScreenTexts;
@@ -38,16 +41,19 @@ import com.drehverschluss.lexiscope.network.ListRequest;
 import com.drehverschluss.lexiscope.network.MobDetails;
 import com.drehverschluss.lexiscope.platform.ClientServices;
 import com.drehverschluss.lexiscope.progress.MobProgress;
+import com.drehverschluss.lexiscope.quests.QuestBook;
 import com.drehverschluss.lexiscope.scan.ScannerMod.Find;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
@@ -69,17 +75,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /** The codex: the lists of bosses and mobs, the model, and the page about the selected one. It has the size and the place of Gearscope, see {@link GuiScaleOverride}. */
-public final class CodexScreen extends Screen implements DropsPage.Host, InfoPage.Host {
+public final class CodexScreen extends Screen implements DropsPage.Host, InfoPage.Host, QuestPage.Host {
     private static final Model PLAIN = new Model(1, List.of(0F, 0F), 0);
     private static final ResourceLocation STYLE_ICON = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/style_button.png");
     /** Milliseconds: details that are missing or not complete yet are asked for again, and until then nothing flickers. */
-    private static final long ASK_AGAIN = 1000, PATIENCE = 400, ANSWER = 1200, REOPENING = 1500;
+    private static final long ASK_AGAIN = 1000, PATIENCE = 400, ANSWER = 1200, REOPENING = 1500, LEAVING = 1000;
     /** From one button of another mod to the next, in pixels of the background picture. */
     private static final int MOD_BUTTON_GAP = 4;
 
     private enum Drag { NONE, MODEL, LIST, PAGE, PANEL }
 
-    private enum Tab { INFO, DROPS }
+    private enum Tab { INFO, DROPS, QUEST }
 
     /** Lives as long as the game. */
     @Nullable
@@ -129,6 +135,8 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
     @Nullable
     private Line selected;
     private long asked, selectedAt;
+    /** When the player has closed it and the window before it was asked to open again, 0 before that. */
+    private long left;
 
     private int columns = 3;
     private final Scroller page = new Scroller();
@@ -148,9 +156,22 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
     private List<Canvas.Spot> spots = List.of();
     /** The item below the mouse, and the one a click would mean. */
     private ItemStack hovered = ItemStack.EMPTY, picked = ItemStack.EMPTY;
-    private Canvas.Rect searchPlace = new Canvas.Rect(0, 0, 0, 0), modelPlace = searchPlace, listPlace = searchPlace, pagePlace = searchPlace, stylePlace = searchPlace;
+    private Canvas.Rect searchPlace = new Canvas.Rect(0, 0, 0, 0), modelPlace = searchPlace, listPlace = searchPlace, pagePlace = searchPlace, pageBody = searchPlace, stylePlace = searchPlace;
     /** Buttons of other mods, each one with its place. */
     private final Map<ModButton, Canvas.Rect> modButtons = new LinkedHashMap<>();
+
+    /** Empty if there is no tab for them. New in every tick, so that what the team does shows right away. */
+    private Optional<ClientQuests.View> quests = Optional.empty();
+    /** The quest the page is about. It stays there when it is done, and another one would come first now. */
+    @Nullable
+    private String quest;
+    /** Blocks of the quest the player has opened completely. */
+    private final Set<String> openBlocks = new HashSet<>();
+
+    private record PagePicture(Canvas.Rect place, float size, QuestViewer.Picture picture) {}
+
+    private final List<PagePicture> pictures = new ArrayList<>();
+    private static boolean picturesFail;
 
     public CodexScreen() {
         this(null, null);
@@ -234,6 +255,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         if (isFirst && showsTables()) ClientCodex.send(new ListRequest(true));
         receive();
         filter();
+        lookForQuests();
         // On the map the player may have marked something as done.
         if (!isFirst && selected != null) ask();
         // Back from the choice of a style, or after another size of the window, the list is where it was.
@@ -257,7 +279,9 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
     public void onClose() {
         // The server can have closed the container below it in the meantime.
         boolean isGone = parent instanceof AbstractContainerScreen<?> container && (minecraft.player == null || minecraft.player.containerMenu != container.getMenu());
-        minecraft.setScreen(isGone ? null : parent);
+        // Until its new window is there this one stays, so nothing flickers. Whoever does not want to wait closes it once more.
+        if (isGone && left == 0 && minecraft.player != null && Partner.openAgain(parent)) left = Util.getMillis();
+        else minecraft.setScreen(isGone ? null : parent);
     }
 
     /** The server has to answer while the screen is open. */
@@ -274,7 +298,12 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
 
     @Override
     public void tick() {
+        if (left != 0 && Util.getMillis() - left > LEAVING) {
+            minecraft.setScreen(null);
+            return;
+        }
         receive();
+        lookForQuests();
         int done = count(shelf);
         if (done != shelf.done) {
             shelf.done = done;
@@ -339,7 +368,10 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         if (other) {
             page.to(0);
             panel = null;
+            quest = null;
+            openBlocks.clear();
         }
+        lookForQuests();
         if (entry == null) return;
         if (other) selectedAt = Util.getMillis();
         // Nobody knows more about it, and next time another one can have this place.
@@ -348,6 +380,11 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         // A mob can be another one at another place, and what a player may know can have changed.
         if (!entry.boss()) ClientDrops.old(entry.key());
         ask();
+    }
+
+    private void lookForQuests() {
+        quests = selected == null ? Optional.empty() : ClientQuests.view(selected, received, quest);
+        quests.flatMap(ClientQuests.View::shown).ifPresent(shown -> quest = shown.id());
     }
 
     private void ask() {
@@ -382,6 +419,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         graphics.drawManaged(() -> draw(canvas));
         styleIcon(canvas);
         modIcons(canvas);
+        pagePictures(canvas);
         spots = canvas.spots;
         hovered = canvas.tipItem();
         picked = canvas.picked();
@@ -392,6 +430,7 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
     }
 
     private void draw(Canvas canvas) {
+        pictures.clear();
         canvas.begin();
         modelPlace = canvas.area(StyleArea.MODEL);
         pagePlace = canvas.area(StyleArea.PAGE);
@@ -688,11 +727,20 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         y += canvas.text.capitals() + canvas.size(15);
 
         int gap = canvas.size(6), width = (area.width() - 2 * gap) / 3, height = canvas.size(41);
+        // Without quests the first one is open until they are there again.
+        Tab open = tab == Tab.QUEST && quests.isEmpty() ? Tab.INFO : tab;
         for (Tab one : Tab.values()) {
+            if (one == Tab.QUEST && quests.isEmpty()) continue;
             Canvas.Rect place = new Canvas.Rect(area.x() + one.ordinal() * (width + gap), y, width, height);
-            boolean isOpen = one == tab;
+            boolean isOpen = one == open;
             canvas.box(place, isOpen ? StyleColor.TAB_SELECTED_FILL : canvas.isOver(place) ? StyleColor.TAB_HOVER_FILL : StyleColor.TAB_FILL, StyleColor.TAB_BORDER);
             canvas.textIn(ScreenTexts.text("tab." + one.name().toLowerCase(Locale.ROOT)), place, isOpen ? StyleColor.TAB_SELECTED_TEXT : StyleColor.TAB_TEXT);
+            if (one == Tab.QUEST && quests.get().waiting()) {
+                // On the corner of the tab, where nothing is written.
+                int dot = Math.max(canvas.size(17), 5 * canvas.line), out = canvas.size(6);
+                canvas.box(new Canvas.Rect(place.right() - dot + out, place.y() - out, dot, dot), StyleColor.TAB_DOT, StyleColor.TAB_DOT_BORDER);
+                canvas.tip(place, List.of(Component.translatable("lexiscope.screen.tab.quest.waiting")));
+            }
             if (!isOpen) canvas.spot(place, () -> {
                 tab = one;
                 reopening = null;
@@ -711,13 +759,70 @@ public final class CodexScreen extends Screen implements DropsPage.Host, InfoPag
         }
         int top = body.y() - page.at();
         canvas.clip(body);
-        int end = switch (tab) {
+        pageBody = body;
+        int end = switch (open) {
             case INFO -> new InfoPage(canvas, body, minecraft, this).draw(selected, details(), top, isLate);
             case DROPS -> new DropsPage(canvas, body, minecraft, this, selected).draw(top, isLate);
+            case QUEST -> new QuestPage(canvas, body, minecraft, this, selected, quests.get()).draw(top);
         };
         canvas.unclip();
         page.fit(body.height(), end - top);
         page.draw(canvas, new Canvas.Rect(area.right() + canvas.size(8), body.y(), canvas.size(6), body.height()), StyleColor.PAGE_SCROLLBAR_TRACK, StyleColor.PAGE_SCROLLBAR_THUMB);
+    }
+
+    // ------------------------------------------------------------ quests
+
+    /** The book opens on top, closing it leads back to this screen. */
+    @Override
+    public void openQuest(QuestBook.Entry quest) {
+        if (!ClientQuests.open(quest)) answer("quest.failed");
+    }
+
+    @Override
+    public void showQuest(QuestBook.Entry next) {
+        quest = next.id();
+        openBlocks.clear();
+        page.to(0);
+        lookForQuests();
+    }
+
+    @Override
+    public boolean showsAll(String block) {
+        return openBlocks.contains(block);
+    }
+
+    @Override
+    public void showAll(String block) {
+        openBlocks.add(block);
+    }
+
+    @Override
+    public void picture(Canvas.Rect place, float size, QuestViewer.Picture picture) {
+        pictures.add(new PagePicture(place, size, picture));
+    }
+
+    /** Like the icon for the style, they would lie below all boxes otherwise. Another mod draws them, so they can fail. */
+    private void pagePictures(Canvas canvas) {
+        if (pictures.isEmpty() || picturesFail) return;
+        canvas.begin();
+        canvas.clip(pageBody);
+        for (PagePicture one : pictures) {
+            canvas.graphics.pose().pushPose();
+            canvas.graphics.pose().translate(one.place.x() + (one.place.width() - 16 * one.size) / 2, one.place.y() + (one.place.height() - 16 * one.size) / 2, 0);
+            canvas.graphics.pose().scale(one.size, one.size, 1);
+            RenderSystem.enableBlend();
+            try {
+                one.picture.draw(canvas.graphics);
+            } catch (RuntimeException | LinkageError e) {
+                picturesFail = true;
+                Constants.LOG.error("Lexiscope: an icon of a quest can't be drawn, so none of these show until the next start", e);
+            }
+            RenderSystem.setShaderColor(1, 1, 1, 1);
+            RenderSystem.disableBlend();
+            canvas.graphics.pose().popPose();
+        }
+        canvas.unclip();
+        canvas.end();
     }
 
     // ------------------------------------------------------------ in place of the list

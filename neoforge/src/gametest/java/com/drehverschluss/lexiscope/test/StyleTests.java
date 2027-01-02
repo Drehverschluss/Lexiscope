@@ -207,6 +207,9 @@ final class StyleTests {
             read.on(TAB_FILL, TEXT, TAB_TEXT);
             read.on(TAB_HOVER_FILL, TEXT, TAB_TEXT);
             read.on(TAB_SELECTED_FILL, TEXT, TAB_SELECTED_TEXT);
+            for (StyleColor fill : List.of(TAB_FILL, TAB_HOVER_FILL, TAB_DOT)) read.on(fill, PALE, TAB_DOT_BORDER);
+            read.on(TAB_SELECTED_FILL, PALE, TAB_DOT);
+            for (StyleColor fill : List.of(QUEST_FILL, QUEST_HOVER_FILL)) read.on(fill, TEXT, QUEST_TEXT);
             for (StyleColor fill : List.of(PAGE_SELECTED_FILL, PAGE_HOVER_FILL)) {
                 read.on(fill, TEXT, PAGE_TEXT, PAGE_BODY, PAGE_NOTE, PAGE_ID, PAGE_ID_BAD);
                 read.on(fill, PALE, PAGE_FAINT);
@@ -219,7 +222,7 @@ final class StyleTests {
             read.in(page, "the page", TEXT, PAGE_TEXT);
             // Only the name stands in the first line, where the scroll is darker.
             Style.Box below = new Style.Box(page.x(), page.y() + 38, page.width(), page.height() - 38);
-            read.in(below, "the page", TEXT, PAGE_BODY, PAGE_NOTE, PAGE_TIER, PAGE_ID, PAGE_ID_BAD);
+            read.in(below, "the page", TEXT, PAGE_BODY, PAGE_NOTE, PAGE_TIER, PAGE_ID, PAGE_ID_BAD, PAGE_DONE, PAGE_WAITING);
             read.in(below, "the page", PALE, PAGE_FAINT);
             read.through(NO_MODEL_FILL, StyleArea.MODEL, NO_MODEL_TEXT);
             TestMod.LOG.info("Style {}: the lowest contrast of normal text is {}", name, String.format(Locale.ROOT, "%.2f", read.lowest));

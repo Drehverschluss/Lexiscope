@@ -141,6 +141,15 @@ repositories {
         }
         filter { includeGroup 'dev.emi' }
     }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'FTB'
+                url = 'https://maven.ftb.dev/releases'
+            }
+        }
+        filter { includeGroup 'dev.ftb.mods' }
+    }
 }
 
 // 'localRuntime': present in the dev runs only, never pulled by dependents of this mod
@@ -176,6 +185,8 @@ dependencies {
     compileOnly("dev.emi:emi-neoforge:${emi_version}+${minecraft_version}") { transitive = false }
     compileOnly("me.shedaniel:RoughlyEnoughItems-neoforge:${rei_version}") { transitive = false }
     compileOnly("me.shedaniel.cloth:basic-math:${basic_math_version}") { transitive = false }
+    compileOnly("dev.ftb.mods:ftb-quests-neoforge:${ftb_quests_version}") { transitive = false }
+    compileOnly("dev.ftb.mods:ftb-library-neoforge:${ftb_library_version}") { transitive = false }
     compileOnly(gearscopeJar.exists() ? files(gearscopeJar) : sourceSets.gearscope.output)
     compileOnly(journeyscopeJar.exists() ? files(journeyscopeJar) : sourceSets.journeyscope.output)
 }
