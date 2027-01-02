@@ -352,8 +352,8 @@ final class LootTests {
             that(!first.here().orElseThrow().worldTier().orElseThrow().equals(second.here().orElseThrow().worldTier().orElseThrow()), "everybody has an own World Tier");
             // Two stacks are never equal, so their texts are compared.
             that(!first.rows().toString().equals(second.rows().toString()), "and gets other numbers");
-            Optional<Double> rare = row(first, "Unique jewelry");
-            if (rare.isPresent()) that(row(second, "Unique jewelry").orElseThrow() > 2 * rare.get(), "rare things are more likely in Pinnacle: " + rare + " and " + row(second, "Unique jewelry"));
+            Optional<Double> rare = row(first, "lexiscope.row.immersiverpg.unique_jewelry");
+            if (rare.isPresent()) that(row(second, "lexiscope.row.immersiverpg.unique_jewelry").orElseThrow() > 2 * rare.get(), "rare things are more likely in Pinnacle: " + rare + " and " + row(second, "lexiscope.row.immersiverpg.unique_jewelry"));
             equal(ask(helper, low, "minecraft:zombie").rows().toString(), first.rows().toString(), "the other player changes nothing");
 
             Services.PLATFORM.setMobsByKills(true);
@@ -385,7 +385,7 @@ final class LootTests {
                 CodexMob boss = bosses.get(i);
                 Here here = Here.ofBoss(bot.player, boss.type(), List.of(com.drehverschluss.lexiscope.places.Spot.at(level, place)));
                 // A row with a table keeps its items, also if they belong to the row of a mod as well.
-                if (boss.tier() == 6 && !boss.miniboss() && ModList.get().isLoaded("armory_rpgs")) that(book.of(boss, here).orElseThrow().rows().stream().map(row -> row.look().name()).toList().containsAll(List.of("Upgrade crystal", "Unique item", "Set armor piece")), boss.id() + " has all rows of its tier");
+                if (boss.tier() == 6 && !boss.miniboss() && ModList.get().isLoaded("armory_rpgs")) that(book.of(boss, here).orElseThrow().rows().stream().map(row -> row.look().name()).toList().containsAll(List.of("lexiscope.row.immersiverpg.crystal", "lexiscope.row.immersiverpg.unique", "lexiscope.row.immersiverpg.set_piece")), boss.id() + " has all rows of its tier");
                 compare(boss, book.of(boss, here).orElseThrow(), bot, "-", 1, level, place, here.mobLevel(), withPools ? KILLS / 4 : KILLS, withPools, report);
             }
         } finally {

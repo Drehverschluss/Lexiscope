@@ -1,0 +1,5 @@
+{
+  "entity": "lexiscope_tests:five_d",
+  "only_own_loot": true,
+  "scripted_loot": true
+}

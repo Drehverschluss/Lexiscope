@@ -143,6 +143,8 @@ public final class LootModifiers implements DropSource {
     private static void targets(JsonElement conditions, Consumer<ResourceLocation> out) {
         if (conditions instanceof JsonArray array) array.forEach(one -> targets(one, out));
         if (!(conditions instanceof JsonObject object)) return;
+        // "Not for this table" is right, whether there is one or not.
+        if (object.has("condition") && object.get("condition").getAsString().equals("minecraft:inverted")) return;
         if (object.has("loot_table_id") && object.get("loot_table_id").isJsonPrimitive()) out.accept(ResourceLocation.parse(object.get("loot_table_id").getAsString()));
         object.asMap().values().forEach(one -> targets(one, out));
     }

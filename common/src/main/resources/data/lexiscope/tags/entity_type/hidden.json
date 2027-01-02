@@ -1,6 +1,90 @@
 {
   "values": [
     "minecraft:giant",
-    "minecraft:illusioner"
+    "minecraft:illusioner",
+    {
+      "id": "simplyswords:battlestandard",
+      "required": false
+    },
+    {
+      "id": "simplyswords:battlestandarddark",
+      "required": false
+    },
+    {
+      "id": "dummmmmmy:target_dummy",
+      "required": false
+    },
+    {
+      "id": "create_sa:brass_cube_r",
+      "required": false
+    },
+    {
+      "id": "create_sa:drill_module",
+      "required": false
+    },
+    {
+      "id": "create_sa:fan_module",
+      "required": false
+    },
+    {
+      "id": "create_sa:lifted_block",
+      "required": false
+    },
+    {
+      "id": "create_sa:magnet_module",
+      "required": false
+    },
+    {
+      "id": "create_sa:vault_module",
+      "required": false
+    },
+    {
+      "id": "simplyswords:creeper_head",
+      "required": false
+    },
+    {
+      "id": "simplyswords:falling_sniffer",
+      "required": false
+    },
+    {
+      "id": "remnants:chain_anchor",
+      "required": false
+    },
+    {
+      "id": "remnants:sovereign_pauldron",
+      "required": false
+    },
+    {
+      "id": "betternether:naga_projectile",
+      "required": false
+    },
+    {
+      "id": "alexsmobs:centipede_body",
+      "required": false
+    },
+    {
+      "id": "alexsmobs:centipede_tail",
+      "required": false
+    },
+    {
+      "id": "alexsmobs:murmur_head",
+      "required": false
+    },
+    {
+      "id": "loot_n_explore:eternal_winter_portal",
+      "required": false
+    },
+    {
+      "id": "wizards:arcane_emitter",
+      "required": false
+    },
+    {
+      "id": "paladins:lightwell",
+      "required": false
+    },
+    {
+      "id": "friendsandfoes:player_illusion",
+      "required": false
+    }
   ]
 }

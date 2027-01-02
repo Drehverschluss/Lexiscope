@@ -46,7 +46,9 @@
 - JEI: a click on an item opens its recipes, and the recipe and usage keys work. Esc leads back to the same place.
 - Advanced Loot Info: JEI also names the bosses that get an item from the files of a data pack.
 - More than seven lines at "Chance per kill" share one: "+3 more".
-- `/lexiscope check` also looks at the files of Loot Integrations, at rules with stages, at loot modifiers nobody can read and at loot a boss never gets. What is meant to be so can be accepted in a file of rules.
+- `/lexiscope check` also looks at the files of Loot Integrations, at rules with stages, at loot modifiers nobody can read and at loot a boss never gets. What is meant to be so can be accepted in a file of rules, for single mobs or for all at once.
+- `scripted_loot` in the files for mobs whose loot only a script of the pack can reach.
+- The search for structures goes on if another mod has a broken structure or building part, and only leaves that one out.
 - `hits` and `by_difficulty` in the files for mobs whose hits are not simply their attack damage or whose values depend on the difficulty, and `boss_health` in the rules for packs that give bosses more health in groups.
-- Bosses stand clearly larger on the pedestal than all other mobs.
+- Bosses stand clearly larger on the pedestal than all other mobs. Long and winged bodies are measured as they are drawn, so nothing floats above it or sinks in, and models that only show after a moment are there as well.
 - `/lexiscope list [bosses|mobs]`, `/lexiscope info <mob>`, `/lexiscope progress reset <player> [mob]` and `/lexiscope progress set <player> <mob> <kills>` for operators.

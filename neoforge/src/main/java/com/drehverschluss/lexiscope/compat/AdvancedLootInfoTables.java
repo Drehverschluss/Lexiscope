@@ -42,7 +42,7 @@ public final class AdvancedLootInfoTables implements IPlugin {
         List<ILootModifier<?>> all = new ArrayList<>();
         for (DropFiles.Named<DropFiles.Source> source : DropFiles.current().sources()) {
             ResourceLocation usual = source.content().table(), mini = source.content().minibossTable().orElse(usual);
-            Predicate<EntityType<?>> isHere = type -> source.content().entities().stream().anyMatch(one -> MobTags.fits(type, one)) && !EntryFiles.of(EntityType.getKey(type)).map(files -> files.entry().onlyOwnLoot()).orElse(false);
+            Predicate<EntityType<?>> isHere = type -> source.content().entities().stream().anyMatch(one -> MobTags.fits(type, one)) && !EntryFiles.of(EntityType.getKey(type)).map(files -> files.entry().onlyOwnLoot() && !files.entry().scriptedLoot()).orElse(false);
             if (mini.equals(usual)) all.add(new Table(utils, usual, isHere));
             else {
                 all.add(new Table(utils, usual, isHere.and(type -> !type.is(MobTags.MINIBOSS))));

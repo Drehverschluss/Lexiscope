@@ -44,6 +44,8 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 final class LootMath {
     /** A condition of NeoForge for loot modifiers. Only a text, so the game alone does not mind. */
     static final String TABLE_ID = "neoforge:loot_table_id";
+    /** What NeoForge calls a table that does not exist. Mods roll such tables too, and all loot modifiers count for them. */
+    private static final String NO_TABLE = "neoforge:unknown_loot_table";
     /** More combinations of entries than this are not worth the time. */
     private static final int MOST_SCENES = 4096;
     /** Functions that change neither which item it is nor how many, as long as nobody has Looting. Some of them roll what the item looks like, so the plain item is shown. */
@@ -685,7 +687,7 @@ final class LootMath {
 
     private Chance chance(JsonObject condition) {
         String full = text(condition, "condition");
-        if (full.equals(TABLE_ID)) return root.toString().equals(text(condition, "loot_table_id")) ? Chance.ALWAYS : Chance.NEVER;
+        if (full.equals(TABLE_ID)) return (tables.exists(root) ? root.toString() : NO_TABLE).equals(text(condition, "loot_table_id")) ? Chance.ALWAYS : Chance.NEVER;
         return switch (type(condition, "condition")) {
             // A kill by a player, without an explosion and without an enchanted tool
             case "killed_by_player" -> now.isChest ? Chance.NEVER : Chance.ALWAYS;

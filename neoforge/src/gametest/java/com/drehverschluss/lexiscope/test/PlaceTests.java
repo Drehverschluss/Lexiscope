@@ -122,6 +122,7 @@ final class PlaceTests {
         }
         Map<ResourceLocation, Set<ResourceLocation>> found = run(server, file).structures();
         for (String outpost : List.of("allay", "iron_golem")) that(found.get(id("minecraft:" + outpost)).contains(id("minecraft:pillager_outpost")), outpost + " in the outpost");
+        that(found.get(id("minecraft:allay")).contains(id("unwritable")), "a structure that can't be written down is read from its file, and the search goes on");
         for (String trial : List.of("breeze", "cave_spider", "bogged")) equal(found.get(id("minecraft:" + trial)), Set.of(id("minecraft:trial_chambers")), trial + " in a spawner");
         equal(found.get(id("minecraft:camel")), Set.of(id("minecraft:village_desert")), "camel");
         equal(found.get(id("minecraft:piglin_brute")), Set.of(id("minecraft:bastion_remnant")), "brute");

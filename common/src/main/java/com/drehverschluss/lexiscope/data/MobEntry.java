@@ -44,7 +44,7 @@ public record MobEntry(
 
     /** Every field a file can have. Anything else is probably a typo. */
     static final Set<String> FIELDS = Set.of("entity", "dimension", "location", "locations", "more_locations", "tier", "base_attributes", "by_difficulty", "hits", "attack", "loot_tables",
-            "extra_drops", "only_own_loot", "late_loot", "quests", "model", "accepted", "hidden");
+            "extra_drops", "only_own_loot", "scripted_loot", "late_loot", "quests", "model", "accepted", "hidden");
 
     private static final Codec<ResourceLocation> ATTRIBUTE = Codec.STRING.comapFlatMap(MobEntry::attribute, ResourceLocation::toString);
 
@@ -104,6 +104,10 @@ public record MobEntry(
         return loot.onlyOwn.orElse(false);
     }
 
+    public boolean scriptedLoot() {
+        return loot.scripted.orElse(false);
+    }
+
     public boolean lateLoot() {
         return loot.late.orElse(false);
     }
@@ -129,17 +133,19 @@ public record MobEntry(
      *
      * @param onlyOwn the mob rolls its table by itself, without the game noticing that something drops. So it drops nothing that it wears, and nothing that scripts
      *     and mods give to dying mobs, only what they add to the table itself
+     * @param scripted for a mob with {@code onlyOwn}: a script of the pack has found a way to it, so what {@code drop_sources} give and the Power Level count anyway
      * @param late the loot only comes long after the death, when the game does not know any more who it was. Then it still counts as killed by a player, but nobody has done it
      */
-    public record Loot(Optional<List<ResourceLocation>> tables, Optional<List<ExtraDrop>> extraDrops, Optional<Boolean> onlyOwn, Optional<Boolean> late) {
+    public record Loot(Optional<List<ResourceLocation>> tables, Optional<List<ExtraDrop>> extraDrops, Optional<Boolean> onlyOwn, Optional<Boolean> scripted, Optional<Boolean> late) {
         static final MapCodec<Loot> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                 ResourceLocation.CODEC.listOf().optionalFieldOf("loot_tables").forGetter(Loot::tables),
                 ExtraDrop.CODEC.listOf().optionalFieldOf("extra_drops").forGetter(Loot::extraDrops),
                 Codec.BOOL.optionalFieldOf("only_own_loot").forGetter(Loot::onlyOwn),
+                Codec.BOOL.optionalFieldOf("scripted_loot").forGetter(Loot::scripted),
                 Codec.BOOL.optionalFieldOf("late_loot").forGetter(Loot::late)).apply(instance, Loot::new));
 
         private Loot with(Loot later) {
-            return new Loot(later.tables.or(() -> tables), later.extraDrops.or(() -> extraDrops), later.onlyOwn.or(() -> onlyOwn), later.late.or(() -> late));
+            return new Loot(later.tables.or(() -> tables), later.extraDrops.or(() -> extraDrops), later.onlyOwn.or(() -> onlyOwn), later.scripted.or(() -> scripted), later.late.or(() -> late));
         }
     }
 

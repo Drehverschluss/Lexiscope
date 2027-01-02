@@ -280,7 +280,7 @@ public final class CodexServer {
     private static Optional<Range> powerLevel(CodexMob mob, Here here) {
         int tier = here.worldTier().orElse(0);
         // Scripts never see what these drop.
-        if (DropBook.onlyOwnLoot(mob)) return Optional.empty();
+        if (DropBook.isOutOfReach(mob)) return Optional.empty();
         if (mob.isBoss()) return RuleFiles.powerLevel().flatMap(rule -> rule.ofBoss(mob.tier(), tier, here.lootLevel()));
         return here.mobLevel().flatMap(levels -> RuleFiles.powerLevel().map(rule -> rule.ofMob(levels, tier, here.lootLevel())));
     }

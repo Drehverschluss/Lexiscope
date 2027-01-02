@@ -152,6 +152,7 @@ Everything Lexiscope finds on its own can be changed with a data pack. `/reload`
 | `hidden` | `true` leaves the mob out |
 | `loot_tables` | More tables that belong to the boss, for example the chest it leaves behind. They add to its own table |
 | `only_own_loot` | `true` for a mob that rolls its table by itself without the game noticing. It then drops nothing it wears and nothing that scripts add to dying mobs |
+| `scripted_loot` | `true` if a script of your pack has found a way to a mob with `only_own_loot`. What `drop_sources` give and the Power Level then count anyway |
 | `late_loot` | `true` if the loot only comes long after the death. The game then no longer knows who it was, so what needs a killer does not count |
 | `extra_drops` | Items that are in no table because code gives them, like the nether star: a list of `item`, `chance` (1 if missing), `count` (a number or `min` and `max`), `note`, a few words or a translation key, and `equipment`. With the chance 0 it shows without a number, for what never comes in a usual kill. `"equipment": "always"` or `"sometimes"` marks what the mob wears or holds, the chance is then the one in a kill. It replaces what Lexiscope finds itself for this item |
 | `accepted` | What `/lexiscope check` should not complain about, for example `["empty_table"]`. The words are in its file |
@@ -283,7 +284,7 @@ Tags look like all tags of the game, for example `data/lexiscope/tags/entity_typ
 | `from_level`, `or_world_tier` | Only from this level of the mob on (Dynamic Difficulty), or from this World Tier on (Apotheosis, 1 is Haven and 5 is Pinnacle). Without these mods such rows show as "not here" |
 | `name`, `icon`, `order`, `note`, `filters`, `rare` | As in `drop_rows`. Without a name the key `lexiscope.row.<namespace>.<id>` is used |
 
-A row that can't be used only loses itself, and `/lexiscope check` names it. What the check finds outside of single mobs can be accepted in such a file as well, for example `"accepted": ["unknown_modifier somemod:name"]`.
+A row that can't be used only loses itself, and `/lexiscope check` names it. What the check finds can be accepted in such a file as well, for all mobs and for everything that belongs to none, for example `"accepted": ["too_many_rows", "unknown_modifier somemod:name"]`.
 
 **The Power Level** of Dungeon Difficulty, if a script of your pack sets it on everything that drops. The highest number counts, and it shows next to the tier of a boss or behind "Here:" for other mobs:
 

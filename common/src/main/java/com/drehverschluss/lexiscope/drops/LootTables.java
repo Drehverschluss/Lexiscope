@@ -70,6 +70,11 @@ final class LootTables {
         return registry.containsKey(id);
     }
 
+    /** False also for a table that is only there so that it has a name, without anything in it. */
+    boolean hasPools(ResourceLocation id) {
+        return exists(id) && json(id) != null && json(id).has("pools") && !json(id).getAsJsonArray("pools").isEmpty();
+    }
+
     Collection<ResourceLocation> ids() {
         return registry.keySet();
     }

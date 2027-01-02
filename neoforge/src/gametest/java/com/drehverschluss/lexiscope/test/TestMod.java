@@ -1,7 +1,9 @@
 package com.drehverschluss.lexiscope.test;
 
+import com.mojang.serialization.MapCodec;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerBossEvent;
@@ -11,6 +13,9 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructureType;
+import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
@@ -35,6 +40,9 @@ public final class TestMod {
         for (String letter : List.of("a", "b", "c", "d", "e", "f")) add(types, "six_" + letter, Six::new);
         add(types, "broken", Broken::new);
         add(others, "stranger", Plain::new);
+        DeferredRegister<StructureType<?>> structures = DeferredRegister.create(Registries.STRUCTURE_TYPE, ID);
+        structures.register("unwritable", () -> Unwritable.TYPE);
+        structures.register(modBus);
         types.register(modBus);
         others.register(modBus);
         modBus.addListener(EntityAttributeCreationEvent.class, event -> ALL.forEach(type -> event.put(type.get(), Mob.createMobAttributes().build())));
@@ -66,6 +74,29 @@ public final class TestMod {
 
         Six(EntityType<? extends Six> type, Level level) {
             super(type, level);
+        }
+    }
+
+    /** The game can read it, but writing it down fails, as with the structures of a real mod. */
+    static class Unwritable extends Structure {
+        static final MapCodec<Unwritable> CODEC = JigsawStructure.CODEC.xmap(inner -> new Unwritable(new StructureSettings(inner.biomes())), one -> {
+            throw new IllegalAccessError("thrown on purpose by the test");
+        });
+
+        static final StructureType<Unwritable> TYPE = () -> CODEC;
+
+        Unwritable(StructureSettings settings) {
+            super(settings);
+        }
+
+        @Override
+        protected Optional<GenerationStub> findGenerationPoint(GenerationContext context) {
+            return Optional.empty();
+        }
+
+        @Override
+        public StructureType<?> type() {
+            return TYPE;
         }
     }
 

@@ -119,7 +119,7 @@ final class RuleTests {
 
     private static void check(GameTestHelper helper) {
         RuleFiles.Loaded rules = read("""
-                {"rows": [
+                {"accepted": ["too_many_rows"], "rows": [
                   {"id": "a", "name": "a", "chance": {"normal": 0.5}, "table": "lexiscope_tests:rows/many_%s", "stage": {"by_level": {"1": 1, "20": 3}, "by_world_tier": [2, 99]}},
                   {"id": "b", "name": "b", "chance": {"normal": 0.5}, "kinds": [{"tag": "lexiscope_tests:stage_%s", "max": 2}], "stage": {"by_level": {"1": 1, "20": 2, "30": 3}}},
                   {"id": "c", "name": "c", "chance": {"normal": 0.5}, "kinds": [{"tag": "lexiscope_tests:stage_%s"}], "stage": {"by_level": {"1": 1}, "by_world_tier": [1, 4]}},
@@ -129,7 +129,11 @@ final class RuleTests {
         try (AutoCloseable now = RuleFiles.during(rules)) {
             DropBook book = new DropBook(helper.getLevel().getServer(), TestList.codex(helper));
             book.finish();
-            List<String> found = DropCheck.run(helper.getLevel().getServer(), TestList.codex(helper), book).stream().filter(one -> (one.where() + one.what()).contains("drop_rules/one")).map(one -> one.kind().code() + " " + one.what()).sorted().toList();
+            List<Finding> all = DropCheck.run(helper.getLevel().getServer(), TestList.codex(helper), book);
+            CodexMob scripted = TestList.mob(TestList.codex(helper), "five_d");
+            that(DropBook.onlyOwnLoot(scripted) && !DropBook.isOutOfReach(scripted), "a script reaches it");
+            equal(all.stream().filter(one -> one.mob().equals(Optional.of(scripted.id())) && one.kind() == Finding.Kind.TOO_MANY_ROWS).map(Finding::accepted).toList(), List.of(true), "it has the rows of drop_sources, and the rules accept so many for everybody");
+            List<String> found = all.stream().filter(one -> (one.where() + one.what()).contains("drop_rules/one")).map(one -> one.kind().code() + " " + one.what()).sorted().toList();
             equal(found, List.of("broken_file lexiscope_tests:lexiscope/drop_rules/one.json", "missing_table lexiscope_tests:rows/many_99", "missing_tag #lexiscope_tests:stage_4"), "every stage that can come is looked at, but none that a kind does not have");
         } catch (RuntimeException e) {
             throw e;

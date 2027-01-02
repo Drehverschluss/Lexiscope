@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -56,9 +57,15 @@ public final class DropCheck {
     }
 
     private void add(Optional<CodexMob> mob, Finding.Kind kind, String what, String hint, String where) {
-        // What belongs to no mob can be accepted in any file of rules.
-        List<String> accepted = mob.isPresent() ? mob.flatMap(CodexMob::files).flatMap(files -> files.entry().accepted()).orElse(List.of()) : RuleFiles.current().files().stream().flatMap(file -> file.content().accepted().stream()).toList();
-        found.add(new Finding(mob.map(CodexMob::id), kind, what, hint, where, accepted.contains(kind.code()) || accepted.contains(kind.code() + " " + what)));
+        // A file of rules can accept something for everybody, the file of a mob only for this one.
+        List<String> accepted = Stream.concat(RuleFiles.current().files().stream().flatMap(file -> file.content().accepted().stream()), mob.flatMap(CodexMob::files).flatMap(files -> files.entry().accepted()).stream().flatMap(List::stream)).toList();
+        found.add(new Finding(mob.map(CodexMob::id), kind, what, hint, where, accepted.contains(kind.code()) || accepted.contains(kind.code() + " " + what) || kind == Finding.Kind.LOST_MODIFIER && isOfMod(where)));
+    }
+
+    /** Mods have files for other mods and for older versions of them. Nobody but their authors can do something about those. */
+    private boolean isOfMod(String file) {
+        ResourceLocation id = ResourceLocation.tryParse(file);
+        return id != null && server.getResourceManager().getResource(id).filter(one -> one.sourcePackId().startsWith("mod/")).isPresent();
     }
 
     // ------------------------------------------------------------ bosses
@@ -88,7 +95,7 @@ public final class DropCheck {
             int tag = MobTags.tier(mob.type());
             files.entry().tier().filter(tier -> tag > 0 && tier != tag).ifPresent(tier -> add(boss, Finding.Kind.TIER_CONFLICT, String.valueOf(tier), String.valueOf(tag), names(files)));
         });
-        if (DropBook.onlyOwnLoot(mob)) DropFiles.current().sources().stream().filter(source -> source.content().entities().stream().anyMatch(one -> MobTags.fits(mob.type(), one)))
+        if (DropBook.isOutOfReach(mob)) DropFiles.current().sources().stream().filter(source -> source.content().entities().stream().anyMatch(one -> MobTags.fits(mob.type(), one)))
                 .forEach(source -> add(boss, Finding.Kind.IGNORED_SOURCE, source.content().table().toString(), "", source.file().toString()));
         if (drops.rows().size() > MobDrops.MOST_ROWS) add(boss, Finding.Kind.TOO_MANY_ROWS, String.valueOf(drops.rows().size()), String.valueOf(MobDrops.MOST_ROWS), "");
     }

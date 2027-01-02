@@ -5,6 +5,9 @@
     "melee",
     "magic"
   ],
+  "base_attributes": {
+    "attack_damage": 10
+  },
   "locations": [
     {
       "type": "structure",

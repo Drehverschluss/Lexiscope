@@ -5,6 +5,9 @@
     "melee",
     "ranged"
   ],
+  "base_attributes": {
+    "attack_damage": 14
+  },
   "by_difficulty": {
     "normal": {
       "max_health": 1.25

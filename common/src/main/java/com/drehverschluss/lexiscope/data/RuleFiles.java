@@ -292,7 +292,7 @@ public final class RuleFiles extends SimplePreparableReloadListener<RuleFiles.Lo
 
     /**
      * @param worldTierFactor for the World Tiers 0, 1, 2 and so on, the last one also counts for higher ones
-     * @param accepted what {@code /lexiscope check} finds and is meant to be so, for everything that belongs to no single mob: {@code "unknown_modifier"} or {@code "unknown_modifier some_mod:name"}
+     * @param accepted what {@code /lexiscope check} finds and is meant to be so, for all mobs and for everything that belongs to none: {@code "unknown_modifier"} or {@code "unknown_modifier some_mod:name"}
      */
     public record Rules(List<Double> worldTierFactor, Optional<BossHealth> bossHealth, Optional<PowerLevel> powerLevel, List<Rule> rows, List<String> accepted) {
         public double factor(int worldTier) {

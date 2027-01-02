@@ -163,8 +163,13 @@ public final class DropBook {
         return mob.files().map(merged -> merged.entry().onlyOwnLoot()).orElse(false);
     }
 
+    /** Neither {@code drop_sources} nor the Power Level of a script reach it. */
+    public static boolean isOutOfReach(CodexMob mob) {
+        return onlyOwnLoot(mob) && mob.files().filter(merged -> merged.entry().scriptedLoot()).isEmpty();
+    }
+
     private List<Map.Entry<DropFiles.Named<DropFiles.Source>, ResourceLocation>> sources(CodexMob mob) {
-        if (onlyOwnLoot(mob)) return List.of();
+        if (isOutOfReach(mob)) return List.of();
         List<Map.Entry<DropFiles.Named<DropFiles.Source>, ResourceLocation>> all = new ArrayList<>();
         for (DropFiles.Named<DropFiles.Source> source : files.sources()) {
             if (source.content().entities().stream().noneMatch(one -> MobTags.fits(mob.type(), one))) continue;
@@ -456,7 +461,7 @@ public final class DropBook {
             List<Part> alone = new ArrayList<>(these);
             this.alone.forEach(one -> {
                 Part part = new Part(new Drops.Use(Optional.of(one.table()), Optional.of(one.chance()), LootOrigin.MODIFIER, one.from()), new Chance(one.chance(), true, null), null, false);
-                if (!one.isShown() && tables.exists(one.table())) these.add(part);
+                if (!one.isShown() && tables.hasPools(one.table())) these.add(part);
                 alone.add(part);
             });
             for (Part part : alone) {

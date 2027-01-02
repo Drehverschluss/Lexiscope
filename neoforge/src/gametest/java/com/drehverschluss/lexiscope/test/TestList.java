@@ -157,7 +157,7 @@ public final class TestList {
                   "more_locations": [{ "type": "structure", "id": "minecraft:stronghold" }],
                   "base_attributes": { "max_health": 450, "minecraft:generic.armor": 2, "attack_damage": { "min": 12, "max": 14 }, "some_mod:power": 3 },
                   "by_difficulty": { "hard": { "max_health": 1.5 } }, "hits": [{ "whole": true }, { "attack_damage": 4, "times": { "min": 0.5, "max": 1.5 }, "plus": { "min": 0, "max": -1 } }],
-                  "loot_tables": ["minecraft:chests/simple_dungeon"], "only_own_loot": true, "late_loot": true,
+                  "loot_tables": ["minecraft:chests/simple_dungeon"], "only_own_loot": true, "scripted_loot": true, "late_loot": true,
                   "extra_drops": [{ "item": "minecraft:nether_star", "chance": 0.5, "count": 2, "note": "note", "equipment": "sometimes" }, { "item": "minecraft:dragon_egg" }],
                   "quests": ["44CE8B132B901F07"], "model": { "scale": 1.5, "offset": [1, -2], "rotation": 90 }, "accepted": ["no_treasure_pool"]
                 }""").get(id("minecraft:blaze")).entry();
@@ -175,7 +175,7 @@ public final class TestList {
         equal(entry.quests().orElseThrow(), List.of("44CE8B132B901F07"), "quests");
         equal(entry.accepted().orElseThrow(), List.of("no_treasure_pool"), "accepted");
         equal(entry.lootTables(), List.of(id("minecraft:chests/simple_dungeon")), "loot tables");
-        that(entry.onlyOwnLoot() && entry.lateLoot(), "only its own loot, and late");
+        that(entry.onlyOwnLoot() && entry.scriptedLoot() && entry.lateLoot(), "only its own loot and what a script gives, and late");
         that(!read("{\"entity\": \"minecraft:blaze\"}").get(id("minecraft:blaze")).entry().onlyOwnLoot(), "without the field it is a usual mob");
     }
 

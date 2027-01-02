@@ -295,14 +295,14 @@ final class DropTests {
         List<Finding> all = findings(helper);
         List<String> found = all.stream().filter(one -> !one.accepted()).map(one -> one.mob().map(ResourceLocation::getPath).orElse("-") + " " + one.kind().code() + " " + one.what().replace("lexiscope_tests:", "") + (one.hint().isEmpty() || one.kind() == Finding.Kind.BROKEN_FILE ? "" : " > " + one.hint().replace("lexiscope_tests:", ""))).sorted().toList();
         List<String> should = List.of(
-                "- broken_file lexiscope/drop_rows/broken.json", "- broken_file lexiscope/drop_rules/mobs.json", "- broken_file lexiscope/groups/broken.json", "- lost_modifier entities/taged", "- missing_table rows/never",
+                "- broken_file lexiscope/drop_rows/broken.json", "- broken_file lexiscope/drop_rules/mobs.json", "- broken_file lexiscope/groups/broken.json", "- missing_table rows/never",
                 "filed missing_table rows/gone", "filed no_own_table entities/filed",
                 "five_d no_own_table entities/five_d", "five_d too_many_rows 8 > 7", "five_e no_own_table entities/five_e",
                 "only_mini broken_table broken/item > minecraft:dimond", "only_mini empty_table broken/empty", "only_mini empty_tag #nothing", "only_mini missing_item minecraft:no_such_thing", "only_mini missing_tag #gone",
                 "six_a possible_boss six_a > 900", "tagged tier_conflict 5 > 3");
         for (String one : should) that(found.contains(one), "not found: " + one + "\nfound: " + String.join("\n", found));
         equal(found.size(), should.size() + 1, "nothing else is wrong, and two rows of the rules are: " + String.join("\n", found));
-        equal(all.stream().filter(Finding::accepted).map(Finding::what).toList(), List.of("lexiscope_tests:broken/wanted"), "only this one is meant to be empty");
+        equal(all.stream().filter(Finding::accepted).map(Finding::what).toList(), List.of("lexiscope_tests:broken/wanted", "lexiscope_tests:entities/taged"), "one is meant to be empty, the other is in the jar of a mod, where no pack can change it");
         that(all.stream().noneMatch(one -> one.mob().filter(mob -> mob.getNamespace().equals("minecraft")).isPresent()), "nothing wrong with the mobs of the game");
     }
 

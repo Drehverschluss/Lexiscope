@@ -6,9 +6,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,6 +24,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -36,6 +39,7 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.RegistryOps;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.Resource;
@@ -115,7 +119,7 @@ public final class TemplateSearch {
 
     // ------------------------------------------------------------ the kept result
 
-    private String fingerprint() throws IOException {
+    private String fingerprint() {
         MessageDigest digest;
         try {
             digest = MessageDigest.getInstance("SHA-256");
@@ -132,6 +136,9 @@ public final class TemplateSearch {
                 digest.update((entry.getKey() + " " + pack + "\n").getBytes(StandardCharsets.UTF_8));
                 try (InputStream in = resource.open()) {
                     digest.update(in.readAllBytes());
+                } catch (IOException e) {
+                    // Some mods write their data pack anew at every start, and delete the old files while this is running. They load everything again after that.
+                    digest.update("unreadable\n".getBytes(StandardCharsets.UTF_8));
                 }
             }
         }
@@ -203,7 +210,7 @@ public final class TemplateSearch {
         for (var pool : registries.registryOrThrow(Registries.TEMPLATE_POOL).entrySet()) {
             if (cancelled) return null;
             Set<String> names = new HashSet<>();
-            StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool.getValue()).ifSuccess(json -> {
+            json(StructureTemplatePool.DIRECT_CODEC, ops, pool.getValue(), pool.getKey()).ifPresent(json -> {
                 values(json, "location", names);
                 values(json, "fallback", names);
             });
@@ -212,7 +219,7 @@ public final class TemplateSearch {
         Map<ResourceLocation, Set<ResourceLocation>> found = new HashMap<>();
         for (var structure : registries.registryOrThrow(Registries.STRUCTURE).entrySet()) {
             if (cancelled) return null;
-            JsonElement json = Structure.DIRECT_CODEC.encodeStart(ops, structure.getValue()).result().orElse(null);
+            JsonElement json = json(Structure.DIRECT_CODEC, ops, structure.getValue(), structure.getKey()).orElse(null);
             if (json == null || !json.isJsonObject() || !json.getAsJsonObject().has("start_pool")) continue; // built by code, its parts can't be told
             Set<String> starts = new HashSet<>();
             strings(json, starts); // the start pool and its aliases
@@ -229,6 +236,23 @@ public final class TemplateSearch {
             }
         }
         return found;
+    }
+
+    /** As the game has loaded it. The structures of some mods can't be written down again, then their file has to do. */
+    private <T> Optional<JsonElement> json(Codec<T> codec, RegistryOps<JsonElement> ops, T value, ResourceKey<? super T> key) {
+        try {
+            Optional<JsonElement> json = codec.encodeStart(ops, value).result();
+            if (json.isPresent()) return json;
+        } catch (RuntimeException | LinkageError e) {
+            Constants.LOG.debug("Lexiscope: {} can't be written down: {}", key, e.toString());
+        }
+        Optional<Resource> file = resources.getResource(key.location().withPath(path -> key.registry().getPath() + "/" + path + ".json"));
+        if (file.isEmpty()) return Optional.empty();
+        try (Reader reader = file.get().openAsReader()) {
+            return Optional.of(JsonParser.parseReader(reader));
+        } catch (IOException | RuntimeException e) {
+            return Optional.empty();
+        }
     }
 
     private static Part part(CompoundTag tag) {
